@@ -110,9 +110,16 @@ describe('rich text', () => {
     const plan = run(doc(p(text('Get the '), text('Starter Plan', 'bold'), text(' now'))), q('Starter Plan', 'New Plan'))!;
     expect(fieldChanges(plan, () => true)[0].after).toEqual(doc(p(text('Get the '), text('New Plan', 'bold'), text(' now'))));
   });
-  it('shows a half-bold phrase but leaves it to a person', () => {
-    const plan = run(doc(p(text('Starter', 'bold'), text(' Plan'))), q('Starter Plan', 'New Plan'))!;
-    expect(plan.changes[0].blocked).toBeTruthy();
+  it('offers a half-bold phrase unticked, and gives it the look of the longest part', () => {
+    const plan = run(doc(p(text('Get the '), text('Starter', 'bold'), text(' Plan now'))), q('Starter Plan', 'New Plan'))!;
+    expect(plan.changes[0]).toMatchObject({ caution: 'format' });
+    expect(tickedByDefault(plan.changes[0])).toBe(false);
+    expect(fieldChanges(plan, () => true)[0].after).toEqual(doc(p(text('Get the '), text('New Plan', 'bold'), text(' now'))));
+  });
+  it('leaves a phrase that is half link or half code to a person', () => {
+    const link = node('hyperlink', [text('Starter')], { uri: 'https://acme.com' });
+    expect(run(doc(p(link, text(' Plan'))), q('Starter Plan', 'New Plan'))!.changes[0].blocked).toBeTruthy();
+    expect(run(doc(p(text('Starter', 'code'), text(' Plan'))), q('Starter Plan', 'New Plan'))!.changes[0].blocked).toBeTruthy();
   });
   it('joins pieces that look the same', () => {
     const plan = run(doc(p(text('Star'), text('ter Plan'))), q('Starter Plan', 'New Plan'))!;

@@ -56,6 +56,11 @@ describe('reading a space', () => {
     const fake = sampleSpace(0);
     return { fake, space: new Space(fake.sdk('page'), fake.cma as never, quick()) };
   };
+  it('names the field that editors know when an entry is refused', async () => {
+    const { space } = open();
+    const [entry] = await space.getEntries(['a6']);
+    await expect(space.publishEntry(entry)).rejects.toThrow('In the field “Availability”');
+  });
   it('finds page addresses and hides its own content type', async () => {
     const { fake, space } = open();
     await ensureRunType(fake.cma as never);

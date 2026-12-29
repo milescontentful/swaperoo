@@ -123,10 +123,10 @@ describe('search and replace', () => {
     await press('Untick all');
     await button(/^Save 0 changes/);
     await press('Tick all');
-    await button(/^Save 13 changes/);
+    await button(/^Save 14 changes/); // The half-bold one too.
     await user.selectOptions(screen.getByLabelText('Show'), 'address');
     await press(/^Tick \d+ address/);
-    await press(/^Save 1[4-9] changes/);
+    await press(/^Save 1[5-9] changes/);
     expect((await screen.findByRole('dialog', {}, wait)).textContent).toContain('Links to the old addresses may stop working');
     await user.click(await inDialog(/^Save/));
     await heading(/^Done/);

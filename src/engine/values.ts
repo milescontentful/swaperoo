@@ -93,17 +93,24 @@ function richBlocks(root: RichNode): Block[] {
 
 /**
  * Turns a change to a block into edits of the stored pieces.
- * Returns null when the words are split by formatting (half bold, for example),
- * because there is no single right answer for how the new words should look.
+ * Returns null when the words are split by formatting (half bold, for example).
+ * With `mixed`, they then take the look of the longest part, unless a link or code is involved.
  */
-export function editsFor(block: Block, start: number, end: number, text: string): Edit[] | null {
+export function editsFor(block: Block, start: number, end: number, text: string, mixed = false): Edit[] | null {
   const hit = block.pieces.filter((p) => p.at < end && p.at + p.text.length > start);
-  if (!hit.length || hit.some((p) => p.format !== hit[0].format)) return null;
+  if (!hit.length) return null;
+  let main = 0;
+  if (hit.some((p) => p.format !== hit[0].format)) {
+    const parent = (p: Piece) => p.format.split('#')[0];
+    if (!mixed || hit.some((p) => parent(p) !== parent(hit[0]) || /[#+]code\b/.test(p.format))) return null;
+    const size = (p: Piece) => Math.min(end, p.at + p.text.length) - Math.max(start, p.at);
+    main = hit.reduce((best, p, i) => (size(p) > size(hit[best]) ? i : best), 0);
+  }
   return hit.map((p, i) => ({
     path: p.path,
     start: Math.max(0, start - p.at),
     end: Math.min(p.text.length, end - p.at),
-    text: i === 0 ? text : '',
+    text: i === main ? text : '',
   }));
 }
 

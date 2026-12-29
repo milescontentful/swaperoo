@@ -236,7 +236,14 @@ function preferWords(value: unknown, ctx: ValueContext): unknown {
   const right = terms.map((t) => buildFinder({ find: t.approved.trim(), ...plain })!);
   // Longer words go first, so “web site” isn't taken for “site”.
   const wrong = terms
-    .flatMap((t) => t.variants.map((v) => ({ find: v.trim(), approved: t.approved.trim() })))
+    .flatMap((t) =>
+      t.variants.flatMap((v) => {
+        const one = { find: v.trim(), approved: t.approved.trim() };
+        // “e-mails” follows “e-mail”. Only for another spelling of the same word, because plurals of other words can be irregular.
+        const plural = /^en\b/i.test(ctx.locale) && /\p{L}[^\P{L}s]$/iu.test(one.find) && looseKey(one.find) === looseKey(one.approved);
+        return plural ? [one, { find: `${one.find}s`, approved: `${one.approved}s` }] : [one];
+      }),
+    )
     .filter((v) => v.find)
     .sort((a, b) => b.find.length - a.find.length)
     .map((v) => ({ ...v, finder: buildFinder({ find: v.find, ...plain })! }));
@@ -277,7 +284,8 @@ const dedupe = (value: unknown, ctx: ValueContext) =>
 
 /**
  * In the order they run. Hidden characters go first so later rules see clean text, and
- * titles come after every rule that can change how a title is judged.
+ * titles come after every rule that can change how a title is judged. Repeats go after the
+ * rules that can make two items the same.
  */
 export const RULES: Rule[] = [
   {
@@ -285,7 +293,8 @@ export const RULES: Rule[] = [
     group: 'tidy',
     name: 'Remove hidden characters that break search',
     example: ['Acme[hidden]Router', 'AcmeRouter'],
-    apply: eachShort((t) => t.replace(/[\u200b\u2060\ufeff]/g, '')),
+    // U+200C joins or parts letters in Persian and Indian scripts, so there it stays inside words.
+    apply: eachShort((t) => t.replace(/[\u200b\u2060\ufeff]|(?<![\p{L}\p{M}])\u200c|\u200c(?![\p{L}\p{M}])|(?<=\p{sc=Latin})\u200c|\u200c(?=\p{sc=Latin})/gu, '')),
   },
   {
     id: 'trim',
@@ -324,13 +333,6 @@ export const RULES: Rule[] = [
     ),
   },
   {
-    id: 'repeats',
-    group: 'tidy',
-    name: 'Remove repeated items from lists',
-    example: ['router, wifi, router', 'router, wifi'],
-    apply: dedupe,
-  },
-  {
     id: 'names',
     group: 'consistent',
     name: 'Use the approved product name',
@@ -366,6 +368,13 @@ export const RULES: Rule[] = [
     example: ['10GB', '10 GB'],
     apply: (value, ctx) =>
       ctx.isDate ? value : fixText(value, ctx, (t) => fixes(t, new RegExp(`(?<![\\p{L}\\p{N}.,_/-])(\\d+(?:[.,]\\d+)*)(${UNITS})(?![\\p{L}\\p{N}_/-])`, 'gu'), (m) => `${m[1]} ${m[2]}`)),
+  },
+  {
+    id: 'repeats',
+    group: 'tidy',
+    name: 'Remove repeated items from lists',
+    example: ['router, wifi, router', 'router, wifi'],
+    apply: dedupe,
   },
   {
     id: 'titles',

@@ -1,7 +1,7 @@
 import { Badge, Button, Checkbox, Heading, Pagination, Select, Text, TextInput, TextLink } from '@contentful/f36-components';
 import { memo, useDeferredValue, useMemo, useState } from 'react';
 import type { Change, DiffPart, EntryPlan, EntryStatus } from '../engine';
-import { diffWords, fieldKey, ruleById, TAGS_LOCALE } from '../engine';
+import { diffWords, fieldKey, isAddressChange, ruleById, TAGS_LOCALE } from '../engine';
 import { Arrive } from './Arrive';
 import { plainId } from '../contentful/space';
 import { downloadCsv } from './csv';
@@ -15,6 +15,7 @@ const STATUS: Record<EntryStatus, { label: string; variant: 'positive' | 'primar
 };
 const CAUTIONS = {
   slug: 'Changing a page address can break links to that page.',
+  format: 'Part of this phrase looks different, for example half in bold. The new words will all look like its longest part.',
   link: 'This is inside a link or email address. Changing it could break the link.',
 };
 
@@ -69,7 +70,7 @@ export function ChangeList({ noun, plans, isPicked, problemsOf, readyOf, onPick 
           (!filter.locale || c.locale === filter.locale) &&
           (!text || inTitle || c.before.toLowerCase().includes(text) || c.fieldName.toLowerCase().includes(text)) &&
           (filter.show === 'all' ||
-            (filter.show === 'address' && Boolean(c.caution)) ||
+            (filter.show === 'address' && isAddressChange(c)) ||
             (filter.show === 'blocked' && !canTick(p, c)) ||
             (filter.show === 'ticked' && canTick(p, c) && pickedThen!(c)) ||
             (filter.show === 'unticked' && canTick(p, c) && !pickedThen!(c))),
@@ -80,7 +81,7 @@ export function ChangeList({ noun, plans, isPicked, problemsOf, readyOf, onPick 
 
   const total = useMemo(() => matching.reduce((n, p) => n + p.changes.length, 0), [matching]);
   const tickable = useMemo(() => matching.flatMap((p) => p.changes.filter((c) => canTick(p, c))), [matching]);
-  const safe = useMemo(() => tickable.filter((c) => !c.caution), [tickable]);
+  const safe = useMemo(() => tickable.filter((c) => !isAddressChange(c)), [tickable]);
   const hidden = useMemo(() => {
     if (!isFiltered) return 0;
     const shownIds = new Map(matching.map((p) => [p.entryId, new Set(p.changes.map((c) => c.id))]));
@@ -158,7 +159,7 @@ function EntryCard({ plan, isPicked, problemsOf, onPick }: Omit<Props, 'plans' |
   const { sdk } = useServices();
   const open = plan.changes.filter((c) => canTick(plan, c));
   const on = open.filter(isPicked).length;
-  const safe = open.filter((c) => !c.caution);
+  const safe = open.filter((c) => !isAddressChange(c));
   const allSafeOn = safe.length > 0 ? safe.every(isPicked) : on === open.length;
   const problems = problemsOf(plan);
   const status = STATUS[plan.status];
@@ -245,7 +246,7 @@ function partsOf(c: Change): DiffPart[] {
     parts = diffWords(c.before, c.after);
     if (c.ruleIds?.some((id) => SPACING_RULES.includes(id))) {
       // Spaces are invisible, so draw them where they changed.
-      parts = parts.map((p) => (p.kind === 'same' ? p : { ...p, text: p.text.replace(/ /g, '·').replace(/[\u200b\u2060\ufeff]/g, '[hidden]') }));
+      parts = parts.map((p) => (p.kind === 'same' ? p : { ...p, text: p.text.replace(/ /g, '·').replace(/[\u200b\u200c\u2060\ufeff]/g, '[hidden]') }));
     }
   }
   return crop(parts.filter((p) => p.text));

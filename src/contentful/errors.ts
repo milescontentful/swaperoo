@@ -75,6 +75,6 @@ function firstDetail(details: unknown): string | null {
   const first = Array.isArray(errors) ? errors[0] : undefined;
   if (!first) return null;
   const where = Array.isArray(first.path) ? String(first.path[1] ?? first.path[0] ?? '') : '';
-const why = BROKEN[first.name ?? ''] ?? first.details ?? 'A field rule was broken.';
+  const why = BROKEN[first.name ?? ''] ?? first.details ?? 'A field rule was broken.';
   return where ? `In the field “${where}”: ${why}` : why;
 }

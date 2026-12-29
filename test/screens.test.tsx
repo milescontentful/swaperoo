@@ -186,6 +186,20 @@ describe('clean up', () => {
     await press('Preview changes');
     await heading(new RegExp(`^${count} possible change`));
   });
+  it('doesn’t start a failed run again when checking', async () => {
+    const fake = await open();
+    await cleanTab();
+    const real = fake.cma.entry.getMany;
+    fake.cma.entry.getMany = async () => { throw Object.assign(new Error('No way in'), { status: 400 }); };
+    await press('Preview changes');
+    await screen.findByText('That didn’t work', {}, wait);
+    fake.cma.entry.getMany = real;
+    await press('Check my content');
+    await screen.findByText(/entries were checked/, {}, wait);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(screen.queryByRole('heading', { name: /possible change/ })).toBeNull();
+    await button('Preview changes');
+  });
   it('previews first, and can save straight away after that', async () => {
     const fake = await open();
     await cleanTab();

@@ -1,7 +1,7 @@
 import { Button, Checkbox, Heading, Note, Paragraph, Text, TextLink } from '@contentful/f36-components';
 import { useEffect, useState } from 'react';
 import type { Rule, RuleGroup, RunSummary, Scope, SpaceTag } from '../engine';
-import { cleanEntry, RULES } from '../engine';
+import { cleanEntry, inScope, RULES } from '../engine';
 import type { Settings } from '../contentful/settings';
 import { Arrive } from './Arrive';
 import { DROPPED, refitScope, ScopeFields } from './ScopeFields';
@@ -70,7 +70,10 @@ export function CleanTab({ again, onBusy }: { again?: RunSummary; onBusy: (b: bo
     defaultLocale: sdk.locales.default,
   });
 
-  const check = () =>
+  const check = () => {
+    // A run that failed earlier must not start again when its part of the screen returns.
+    setJob(null);
+    setError(null);
     void work.start('Checking your content', async (onProgress, shouldStop) => {
       setReport(null);
       let rules = RULES.filter(isReady);
@@ -85,7 +88,7 @@ export function CleanTab({ again, onBusy }: { again?: RunSummary; onBusy: (b: bo
         typeIds,
         (entry) => {
           const type = byId.get(entry.sys.contentType.sys.id);
-          if (!type) return;
+          if (!type || !inScope(entry, options.scope)) return;
           checked++;
           for (const [id, count] of counts) {
             const n = cleanEntry(entry, type, { ...options, ruleIds: [id] })?.changes.filter((c) => !c.blocked).length ?? 0;
@@ -98,6 +101,7 @@ export function CleanTab({ again, onBusy }: { again?: RunSummary; onBusy: (b: bo
       );
       setReport({ counts, checked, cutShort: shouldStop() });
     });
+  };
 
   const start = async (withoutReview: boolean) => {
     setError(null);

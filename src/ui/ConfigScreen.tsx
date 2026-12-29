@@ -97,7 +97,11 @@ export function ConfigScreen({ sdk }: { sdk: ConfigAppSDK }) {
   const problem = termProblem(names, 'name') ?? termProblem(tags, 'tag') ?? termProblem(words, 'word') ?? wordProblem(words);
 
   const save = async () => {
-    if (!settings) return false as const;
+    if (!settings) {
+      // Without a message, Install would seem to do nothing.
+      sdk.notifier.error(error ? `Settings couldn’t be loaded, so nothing was saved. ${error}` : 'Settings are still loading. Try again in a moment.');
+      return false as const;
+    }
     if (problem) {
       sdk.notifier.error(problem);
       return false as const;
@@ -123,7 +127,14 @@ export function ConfigScreen({ sdk }: { sdk: ConfigAppSDK }) {
         return false as const;
       }
     }
-    const state = await sdk.app.getCurrentState();
+    // Contentful waits for an answer, so a failure here has to be reported too.
+    let state: AppState | null;
+    try {
+      state = await sdk.app.getCurrentState();
+    } catch (e) {
+      sdk.notifier.error(`The settings couldn’t be saved. ${messageOf(e)}`);
+      return false as const;
+    }
     return { parameters: next, targetState: sidebarState(state, sidebarIn.filter((id) => known.has(id))) };
   };
   // Contentful keeps the handler it was given, so point it at the latest version of the form.
@@ -244,6 +255,7 @@ export function ConfigScreen({ sdk }: { sdk: ConfigAppSDK }) {
       <section className="sw-section">
         <Subheading as="h2">Panel beside entries</Subheading>
         <Paragraph>A small panel that starts a search from an entry and can undo the last bulk change to it.</Paragraph>
+        {!sidebarIn.length && <Note className="sw-gap">The panel is off, so nobody will see it yet. Choose where it should appear.</Note>}
         <Checkbox isChecked={withPanel.length > 0 && sidebarIn.length === withPanel.length} isIndeterminate={sidebarIn.length > 0 && sidebarIn.length < withPanel.length} onChange={() => setSidebarIn(sidebarIn.length === withPanel.length ? [] : withPanel.map((t) => t.id))}>
           Show it for every content type
         </Checkbox>

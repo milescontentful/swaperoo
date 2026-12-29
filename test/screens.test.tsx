@@ -72,6 +72,52 @@ describe('search and replace', () => {
     expect(fake.entries.get('a3')!.sys.publishedVersion).toBe(5);
   });
 
+  it('lists where words are used without ticking their removal', async () => {
+    const fake = await open();
+    await user.type(await screen.findByLabelText(/^Find/, {}, wait), 'Starter Plan');
+    await press('Find matches');
+    await heading('17 matches in 8 entries');
+    await screen.findByText(/nothing is ticked yet/);
+    expect(screen.queryByText('After')).toBeNull();
+    expect((await button('Save 0 changes') as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Save and publish' })).toBeNull();
+    await press('Tick all');
+    await press(/^Save 1\d changes/);
+    await user.click(await inDialog(/^Save/));
+    await heading(/^Done/);
+    expect(fake.entries.get('a5')!.fields.title['en-US']).not.toMatch(/starter plan/i);
+  });
+
+  it('narrows a search to entries with a tag', async () => {
+    await open();
+    await user.click(await button(/^Entry tags/));
+    await user.click(await screen.findByLabelText('how to', {}, wait));
+    await search('Starter Plan', 'Everyday Plan');
+    await heading(/ in 1 entry$/);
+  });
+
+  it('keeps a preview and its ticks while another tab is open', async () => {
+    const fake = await open();
+    await search('Starter Plan', 'Everyday Plan');
+    await heading('17 matches in 8 entries');
+    await user.click(screen.getAllByRole('checkbox', { checked: true })[0]);
+    const label = (await button(/^Save \d+ change/)).textContent!;
+    await user.click(screen.getByRole('tab', { name: 'Past runs' }));
+    expect(screen.queryByRole('heading', { name: '17 matches in 8 entries' })).toBeNull();
+    await user.click(screen.getByRole('tab', { name: 'Search and replace' }));
+    await press(label);
+    await user.click(await inDialog(/^Save/));
+    await heading(/^Done/);
+    // A finished run can be undone from the other tab, so its result isn't kept here.
+    const past = screen.getByRole('tab', { name: 'Past runs' });
+    await vi.waitFor(() => expect(past.hasAttribute('data-disabled')).toBe(false), wait);
+    await user.click(past);
+    await user.click(screen.getByRole('tab', { name: 'Search and replace' }));
+    await button('Find matches');
+    expect(screen.queryByRole('heading', { name: /^Done/ })).toBeNull();
+    expect(records(fake)).toHaveLength(2);
+  });
+
   it('hides publishing from people whose role does not allow it', async () => {
     await open((f) => (f.mayPublish = false));
     await search('Starter Plan', 'Everyday Plan');
@@ -181,10 +227,12 @@ describe('clean up', () => {
     const rule = screen.getByRole('checkbox', { name: 'Remove spaces at the start and end' }).closest('.sw-rule')!;
     const count = Number(/(\d+) changes? in/.exec(rule.textContent!)![1]);
     expect(fake.calls).not.toContain('entry.update');
-    // The preview of that one clean-up finds the same number.
-    for (const box of screen.getAllByRole('checkbox', { checked: true })) if (!rule.contains(box)) await user.click(box);
-    await press('Preview changes');
+    // The preview of that one clean-up finds the same number, and the other counts are still there afterwards.
+    await press('Show them: Remove spaces at the start and end');
     await heading(new RegExp(`^${count} possible change`));
+    await press('Change clean-up');
+    await screen.findByText(/entries were checked/, {}, wait);
+    await button('Show them: Remove spaces at the start and end');
   });
   it('doesn’t start a failed run again when checking', async () => {
     const fake = await open();
@@ -248,7 +296,7 @@ describe('past runs and the entry panel', () => {
     await press(/^Use again: “Starter Plan”/);
     expect(((await screen.findByLabelText(/^Find/, {}, wait)) as HTMLInputElement).value).toBe('Starter Plan');
     expect((screen.getByLabelText('Replace with') as HTMLInputElement).value).toBe('Everyday Plan');
-    expect(fake.calls).toEqual([]);
+    expect(fake.calls.filter((c) => c !== 'tag.getMany')).toEqual([]);
     fake.editElsewhere('b2', 'title', 'A new Starter Plan page');
     await press('Find matches');
     // Page addresses, a half-bold phrase and a locked entry were left out last time, and the new title is found.
@@ -358,6 +406,14 @@ describe('settings', () => {
     // Saving again must not add the content type twice.
     expect(await fake.pressSave()).toBe(true);
     expect(fake.calls.filter((c) => c === 'contentType.create')).toHaveLength(1);
+  });
+  it('says why when the current settings can’t be read', async () => {
+    const fake = await install();
+    fake.failStateReads = true;
+    expect(await fake.pressSave()).toBe(false);
+    expect(fake.notices.at(-1)).toMatch(/couldn’t be saved/);
+    fake.failStateReads = false;
+    expect(await fake.pressSave()).toBe(true);
   });
   it('saves names and shows the panel where asked', async () => {
     const fake = await install();

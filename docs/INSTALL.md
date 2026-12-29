@@ -8,55 +8,35 @@ Use a test space or a sandbox environment first. This version has not run in a r
 - An Owner, Admin or Developer role in your Contentful **organization**, to register the app.
 - An Admin or Developer role in the **space**, to install it.
 
-## 1. Get the code ready
+## 1. Get the code
 
 ```bash
 git clone https://github.com/milescontentful/swaperoo.git
 cd swaperoo
 npm install
-npm test
-npm run build
 ```
 
-## 2. Register the app
+## 2. Register and upload the app
 
 ```bash
-npm run create-app-definition
+npm run setup
 ```
 
-Answer the questions like this:
+This one command builds the app, registers it in your organization with the right places to appear, uploads it, and opens the install page. For EU data residency, use `npm run setup -- --eu`.
 
-| Question | Answer |
-| --- | --- |
-| App name | `Swaperoo` |
-| Select where your app can be rendered | **App configuration screen**, **Entry sidebar** and **Page**. Press space to select each one, then Enter. |
-| Would you like your page location to render in the main navigation? | `Yes` |
-| Provide a name for the link | `Swaperoo` |
-| Provide a path | `/` |
-| Contentful CMA endpoint URL | Press Enter. For EU data residency, type `api.eu.contentful.com`. |
-| Would you like to specify App Parameter schemas? | `No` |
+A browser window opens so that you can sign in and copy an access token. Paste it into the terminal. If you belong to several organizations, choose one. The token is saved in a file called `.env`, which git ignores. Don't share that file.
 
-A browser window then opens so that you can sign in and copy an access token. Paste it into the terminal and choose your organization. The token is saved in a file called `.env`, which git ignores. Don't share that file.
+After you change the code or pull a new version, run the same command again. It updates the app it made before, and spaces that have it installed get the new version.
 
-## 3. Upload it
+## 3. Install it in a space
 
-```bash
-npm run upload
-```
+On the page that opened, choose the space and environment. To get back to that page later, run `npm run install-app`.
 
-Choose your organization and Swaperoo, and say yes to activating it. Contentful now hosts the app.
-
-## 4. Install it in a space
-
-```bash
-npm run install-app
-```
-
-Choose the space and environment. The settings screen opens, and its choices are ready to use as they are. Press **Install** at the top.
+The settings screen opens, and its choices are ready to use as they are. To see the panel beside entries, choose at least one content type under **Panel beside entries**. Then press **Install** at the top.
 
 By default this adds a content type called **Swaperoo run**, which holds the undo records. To add nothing to the space, set **Keep them in** to **Each person's browser** before you press Install.
 
-## 5. Check the roles
+## 4. Check the roles
 
 People use Swaperoo with their own Contentful role, so nobody can change more than they could by hand. For shared undo records, a role also needs to read, create, edit and delete entries of **Swaperoo run**. Without that, the app still works, and that person's undo records stay in their own browser.
 
@@ -73,15 +53,30 @@ People use Swaperoo with their own Contentful role, so nobody can change more th
 
 ## Working on the code
 
-`npm start` serves the app at http://localhost:3000. Contentful only loads it from there if the app definition points to that address, which is how step 2 leaves it. After an upload, open the app definition in Contentful and turn off hosting by Contentful to go back.
+`npm start` serves the app at http://localhost:3000. To use it inside Contentful while you work on it, open the app definition in Contentful, turn off hosting by Contentful and enter that address. `npm run setup` switches back to the uploaded version.
+
+## Doing step 2 by hand
+
+`npm run create-app-definition` asks a list of questions. Answer them like this, then run `npm run build` and `npm run upload`, and say yes to activating it.
+
+| Question | Answer |
+| --- | --- |
+| App name | `Swaperoo` |
+| Select where your app can be rendered | **App configuration screen**, **Entry sidebar** and **Page**. Press space to select each one, then Enter. |
+| Would you like your page location to render in the main navigation? | `Yes` |
+| Provide a name for the link | `Swaperoo` |
+| Provide a path | `/` |
+| Contentful CMA endpoint URL | Press Enter. For EU data residency, type `api.eu.contentful.com`. |
+| Would you like to specify App Parameter schemas? | `No` |
 
 ## If something goes wrong
 
 | What you see | What to do |
 | --- | --- |
 | `npm install` warns about the engine, or the build fails right away | Update Node.js to 22.22.2 or newer. |
+| “Your role can't register apps” | Ask an Owner or Admin of the organization for the Developer role, or ask one of them to run the command. |
 | `Port 3000 is already in use` | Stop the other program. The app definition expects this exact port. |
-| The app stays blank while using `npm start` | Chrome may ask to let the site reach devices on your local network. Allow it, or use the upload in step 3, which avoids this. |
+| The app stays blank while using `npm start` | Chrome may ask to let the site reach devices on your local network. Allow it, or use `npm run setup`, which avoids this. |
 | “This app only works inside Contentful” | You opened the address directly. Open Swaperoo from the Apps menu of the space. |
 | Swaperoo isn't in the Apps menu | The Page location is missing. Add it in the app definition, with a navigation link. |
 | “The Swaperoo run content type couldn't be added” | Your role can't create content types, or the space is at its limit. Choose the browser option for undo records. |

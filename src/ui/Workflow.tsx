@@ -43,11 +43,15 @@ interface Props {
   job: Job | null;
   /** The form is hidden while results are on screen. */
   children: ReactNode;
+  /** False while another tab is on screen. */
+  isOpen: boolean;
   onBusy: (busy: boolean) => void;
   onReset: () => void;
+  /** Something was saved, so earlier counts are out of date. */
+  onSaved?: () => void;
 }
 
-export function Workflow({ job, children, onBusy, onReset }: Props) {
+export function Workflow({ job, children, isOpen, onBusy, onReset, onSaved }: Props) {
   const { space, controls, settings, typeById } = useServices();
   const [plans, setPlans] = useState<EntryPlan[] | null>(null);
   const [cutShort, setCutShort] = useState(false);
@@ -56,6 +60,8 @@ export function Workflow({ job, children, onBusy, onReset }: Props) {
   const [run, setRun] = useState<Run | null>(null);
   const work = useWork();
   const started = useRef<Job | null>(null);
+  const saved = useRef(onSaved);
+  saved.current = onSaved;
   const [resultBusy, setResultBusy] = useState(false);
   const isBusy = Boolean(work.busy) || resultBusy;
 
@@ -110,6 +116,7 @@ export function Workflow({ job, children, onBusy, onReset }: Props) {
     async (list: EntryPlan[], ready: (c: Change) => boolean, theJob: Job, publish: boolean) => {
       const { run: next, changes, versions } = prepareRun(list, ready, { id: newRunId(), kind: theJob.kind, title: theJob.title, ruleIds: theJob.ruleIds, setup: theJob.setup, now: new Date() });
       if (!next.entryCount) return;
+      saved.current?.();
       await work.start(publish ? 'Saving and publishing' : 'Saving changes', async (onProgress, shouldStop) => {
         setRun(await applyRun(next, changes, versions, publish, { ...controls, onProgress, shouldStop }));
       });
@@ -160,6 +167,10 @@ export function Workflow({ job, children, onBusy, onReset }: Props) {
     setRun(null);
     onReset();
   };
+  // Another tab may undo or finish this run, so its result is not kept. A preview is.
+  useEffect(() => {
+    if (!isOpen && run) reset();
+  }, [isOpen]);
   const pick = useCallback((changes: Change[], on: boolean) =>
     setPicks((old) => {
       const next = new Map(old);

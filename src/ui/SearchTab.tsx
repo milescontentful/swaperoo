@@ -1,4 +1,4 @@
-import { Button, Checkbox, FormControl, IconButton, Note, Textarea, TextInput } from '@contentful/f36-components';
+import { Button, Checkbox, FormControl, IconButton, Note, Text, Textarea, TextInput } from '@contentful/f36-components';
 import { TrashSimpleIcon } from '@contentful/f36-icons';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
@@ -16,7 +16,7 @@ let nextKey = 0;
 const toRow = (p: Pair): Row => ({ ...p, key: nextKey++ });
 const EMPTY: Pair = { find: '', replace: '' };
 
-export function SearchTab({ initialFind, again, onBusy }: { initialFind: string; again?: RunSummary; onBusy: (b: boolean) => void }) {
+export function SearchTab({ initialFind, again, isOpen, onBusy }: { initialFind: string; again?: RunSummary; isOpen: boolean; onBusy: (b: boolean) => void }) {
   const { sdk, types, settings } = useServices();
   const [start] = useState(() => {
     const queries = again?.setup?.queries ?? [again?.setup?.query ?? []].flat();
@@ -50,7 +50,7 @@ export function SearchTab({ initialFind, again, onBusy }: { initialFind: string;
       ruleIds: [],
       setup: { queries, scope },
       contentTypes: scope.contentTypes?.length ? scope.contentTypes : types.map((t) => t.id),
-      note: removed.length ? `“Replace with” is empty for ${removed.map((p) => `“${p.find}”`).join(', ')}, so the ticked words will be removed.` : undefined,
+      note: removed.length ? `“Replace with” is empty for ${removed.map((p) => `“${p.find}”`).join(', ')}, so nothing is ticked yet. Use this as a list of where the words are, or tick the ones to remove.` : undefined,
       find: (entry, type) =>
         searchEntry(entry, type, { queries, scope: full, includeSlugs: settings.allowSlugs, defaultLocale: sdk.locales.default }),
     });
@@ -73,7 +73,7 @@ export function SearchTab({ initialFind, again, onBusy }: { initialFind: string;
   };
 
   return (
-    <Workflow job={job} onBusy={onBusy} onReset={() => setJob(null)}>
+    <Workflow job={job} isOpen={isOpen} onBusy={onBusy} onReset={() => setJob(null)}>
       <form onSubmit={search}>
         {rows.map((r, i) => (
           <div key={r.key} className={rows.length > 1 ? 'sw-pair' : 'sw-two'}>
@@ -90,6 +90,7 @@ export function SearchTab({ initialFind, again, onBusy }: { initialFind: string;
             )}
           </div>
         ))}
+        {rows.length === 1 && <Text as="p" fontColor="gray600" marginBottom="spacingM">Leave “Replace with” empty to only see where the words are used.</Text>}
         {problem && <Note variant="warning" className="sw-gap">{problem}</Note>}
         <div className="sw-actions" style={{ marginBottom: 24 }}>
           <Button size="small" isDisabled={rows.length >= MAX_PAIRS} onClick={() => setRows([...rows, toRow(EMPTY)])}>Add another</Button>

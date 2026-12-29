@@ -29,7 +29,7 @@ interface Report {
   cutShort: boolean;
 }
 
-export function CleanTab({ again, onBusy }: { again?: RunSummary; onBusy: (b: boolean) => void }) {
+export function CleanTab({ again, isOpen, onBusy }: { again?: RunSummary; isOpen: boolean; onBusy: (b: boolean) => void }) {
   const { sdk, space, history, types, settings } = useServices();
   const isReady = (r: Rule) => !r.needs || NEEDS[r.needs].ready(settings);
   const [ruleIds, setRuleIds] = useState<string[]>(() =>
@@ -48,12 +48,12 @@ export function CleanTab({ again, onBusy }: { again?: RunSummary; onBusy: (b: bo
 
   // A rule counts as previewed once a run with it is in the history.
   useEffect(() => {
-    if (job) return;
+    if (job || !isOpen) return;
     history.list().then(
       (runs) => setPreviewed(new Set(runs.filter((r) => r.kind === 'clean').flatMap((r) => r.ruleIds))),
       () => undefined,
     );
-  }, [history, job]);
+  }, [history, job, isOpen]);
   useEffect(() => {
     sdk.access.canEditAppConfig().then(setCanConfigure, () => undefined);
   }, [sdk]);
@@ -103,10 +103,10 @@ export function CleanTab({ again, onBusy }: { again?: RunSummary; onBusy: (b: bo
     });
   };
 
-  const start = async (withoutReview: boolean) => {
+  const start = async (withoutReview: boolean, ids = ruleIds) => {
     setError(null);
     let tags: SpaceTag[] = [];
-    if (ruleIds.includes('tags')) {
+    if (ids.includes('tags')) {
       try {
         tags = await space.tags();
       } catch (e) {
@@ -114,12 +114,12 @@ export function CleanTab({ again, onBusy }: { again?: RunSummary; onBusy: (b: bo
         return;
       }
     }
-    const options = { ...optionsFor(tags), ruleIds };
-    setReport(null);
+    const options = { ...optionsFor(tags), ruleIds: ids };
+    const rules = RULES.filter((r) => ids.includes(r.id));
     setJob({
       kind: 'clean',
-      title: chosen.length === 1 ? chosen[0].name : `${chosen.length} clean-ups`,
-      ruleIds,
+      title: rules.length === 1 ? rules[0].name : `${rules.length} clean-ups`,
+      ruleIds: ids,
       setup: { scope },
       contentTypes: typeIds,
       withoutReview,
@@ -132,12 +132,12 @@ export function CleanTab({ again, onBusy }: { again?: RunSummary; onBusy: (b: bo
   const foundBy = (id: string) => {
     const count = report?.counts.get(id);
     if (!count) return null;
-    return count.changes ? `${plural(count.changes, 'change')} in ${plural(count.entries, 'entry', 'entries')}` : 'Nothing to change';
+    return { found: count.changes > 0, text: count.changes ? `${plural(count.changes, 'change')} in ${plural(count.entries, 'entry', 'entries')}` : 'Nothing to change' };
   };
 
   if (work.busy) return <ProgressPanel work={work} />;
   return (
-    <Workflow job={job} onBusy={onBusy} onReset={() => setJob(null)}>
+    <Workflow job={job} isOpen={isOpen} onBusy={onBusy} onReset={() => setJob(null)} onSaved={() => setReport(null)}>
       {(error ?? work.error) && <Note variant="negative" className="sw-gap">{error ?? work.error}</Note>}
       {report ? (
         <Arrive>
@@ -162,7 +162,14 @@ export function CleanTab({ again, onBusy }: { again?: RunSummary; onBusy: (b: bo
                 <Checkbox isChecked={ruleIds.includes(r.id)} isDisabled={!isReady(r)} onChange={() => toggle(r.id)}>
                   {r.name}
                 </Checkbox>
-                {foundBy(r.id) && <b className="sw-found">{foundBy(r.id)}</b>}
+                {foundBy(r.id) && (
+                  <div className="sw-found">
+                    <b>{foundBy(r.id)!.text}</b>
+                    {foundBy(r.id)!.found && (
+                      <TextLink as="button" aria-label={`Show them: ${r.name}`} onClick={() => void start(false, [r.id])}>Show them</TextLink>
+                    )}
+                  </div>
+                )}
                 <small>{isReady(r) ? `${r.example[0]} → ${r.example[1]}` : NEEDS[r.needs!].text}</small>
               </div>
             ))}

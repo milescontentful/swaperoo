@@ -108,7 +108,7 @@ describe('undo records', () => {
 describe('using a run again', () => {
   const page = type([field('title'), field('secret')]);
   it('keeps choices that still exist', () => {
-    const old = { contentTypes: ['page'], fields: ['title'], locales: ['en-US'], statuses: ['draft' as const] };
+    const old = { contentTypes: ['page'], fields: ['title'], locales: ['en-US'], statuses: ['draft' as const], tags: ['howto'] };
     expect(refitScope(old, [page], [], ['en-US'])).toEqual({ scope: old, dropped: false });
   });
   it('warns when something is gone, because the run would cover more', () => {

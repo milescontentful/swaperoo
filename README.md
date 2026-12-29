@@ -2,8 +2,8 @@
 
 A Contentful app for content and marketing teams. It changes words across a whole space and keeps content consistent, with a before and after for every change and an undo for every run.
 
-- **Search and replace** changes one phrase or a whole list of them, in every text field, list and language, and in the titles and descriptions of media.
-- **Clean up** applies ready-made fixes, from stray spaces to approved product names and your preferred words. **Check my content** shows how much each fix would change before you pick any.
+- **Search and replace** changes one phrase or a whole list of them, in every text field, list and language, and in the titles and descriptions of media. Leave “Replace with” empty to only list where words are used, and download the list.
+- **Clean up** applies ready-made fixes, from stray spaces to approved product names and your preferred words. **Check my content** shows how much each fix would change before you pick any, and opens just those changes.
 - **Past runs** lists what was changed. Undo a run, finish one that was interrupted, or save it under a name to use again.
 - **A panel beside each entry** starts a search from there and undoes the last bulk change to that entry.
 
@@ -37,8 +37,7 @@ To put it in a space, follow [the install guide](docs/INSTALL.md). Known problem
 | `npm start` | Runs the app at port 3000, for use inside Contentful |
 | `npm test` | Runs the tests |
 | `npm run build` | Checks types and builds into `build/` |
-| `npm run create-app-definition` | Registers the app in your Contentful organization |
-| `npm run upload` | Uploads `build/` so Contentful hosts the app |
+| `npm run setup` | Builds the app, registers it in your Contentful organization and uploads it. Run it again to update. |
 | `npm run install-app` | Opens Contentful to install the app in a space |
 
 ## Code layout
@@ -48,6 +47,7 @@ To put it in a space, follow [the install guide](docs/INSTALL.md). Known problem
 | `src/engine` | Matching, clean-up rules, field checks, applying and undoing. No React and no Contentful packages. |
 | `src/contentful` | Reading and saving entries, request limits, undo records and settings |
 | `src/ui` | The screens, built with Contentful's Forma 36 |
+| `scripts` | The `setup` command |
 | `src/demo` | A stand-in for Contentful with sample content, used by the demo and the tests |
 
 The clean-up rules also work on text that isn't in Contentful yet:

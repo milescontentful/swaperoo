@@ -1,7 +1,7 @@
 import { Badge, Button, Checkbox, Heading, Pagination, Select, Text, TextInput, TextLink } from '@contentful/f36-components';
 import { memo, useDeferredValue, useMemo, useState } from 'react';
 import type { Change, DiffPart, EntryPlan, EntryStatus } from '../engine';
-import { diffWords, fieldKey, isAddressChange, ruleById, TAGS_LOCALE } from '../engine';
+import { diffWords, fieldKey, isAddressChange, onlyRemoves, ruleById, TAGS_LOCALE } from '../engine';
 import { Arrive } from './Arrive';
 import { plainId } from '../contentful/space';
 import { downloadCsv } from './csv';
@@ -203,6 +203,8 @@ const ChangeRow = memo(function ChangeRow({ change: c, isDisabled, isPicked, pro
   const why = c.blocked ?? (isPicked && problem ? `${problem} Untick some changes in this field.` : c.caution && CAUTIONS[c.caution]);
   // A change that can't be made has no “after” to show.
   const same = c.before === c.after || Boolean(c.mark && c.blocked);
+  // Until it is ticked, a removal is only a place where the words are used.
+  const isFind = !isPicked && onlyRemoves(c);
   return (
     <div className="sw-change">
       <Checkbox isChecked={isPicked} isDisabled={isDisabled} onChange={() => onPick([c], !isPicked)}>
@@ -210,9 +212,9 @@ const ChangeRow = memo(function ChangeRow({ change: c, isDisabled, isPicked, pro
         {language && ` · ${language}`}
       </Checkbox>
       <dl className={`sw-diff${isPicked ? '' : ' sw-off'}`}>
-        <dt>Before</dt>
-        <dd>{parts.filter((p) => p.kind !== 'added').map((p, i) => (p.kind === 'removed' ? <del key={i}>{p.text}</del> : <span key={i}>{p.text}</span>))}</dd>
-        {!same && (
+        <dt>{isFind ? 'Found' : 'Before'}</dt>
+        <dd>{parts.filter((p) => p.kind !== 'added').map((p, i) => (p.kind === 'removed' ? (isFind ? <mark key={i}>{p.text}</mark> : <del key={i}>{p.text}</del>) : <span key={i}>{p.text}</span>))}</dd>
+        {!same && !isFind && (
           <>
             <dt>After</dt>
             <dd>{parts.filter((p) => p.kind !== 'removed').map((p, i) => (p.kind === 'added' ? <ins key={i}>{p.text}</ins> : <span key={i}>{p.text}</span>))}</dd>

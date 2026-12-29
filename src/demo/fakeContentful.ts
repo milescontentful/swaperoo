@@ -91,6 +91,7 @@ export class FakeContentful {
   notices: string[] = [];
   parameters: unknown;
   editorState: Json | null = null;
+  failStateReads = false;
   installed: boolean;
   configure: (() => unknown) | null = null;
   private configured: ((e: null) => void) | null = null;
@@ -320,7 +321,10 @@ export class FakeContentful {
       },
       app: {
         getParameters: async () => clone(this.parameters),
-        getCurrentState: async () => clone(this.editorState),
+        getCurrentState: async () => {
+          if (this.failStateReads) throw new Error('The network connection was lost.');
+          return clone(this.editorState);
+        },
         isInstalled: async () => this.installed,
         setReady: async () => undefined,
         onConfigure: (h: () => unknown) => void (this.configure = h),

@@ -1,5 +1,5 @@
 import { FormControl, Multiselect } from '@contentful/f36-components';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ContentTypeDef, EntryStatus, Scope } from '../engine';
 import { openFields } from '../engine';
 import { useServices } from './services';
@@ -56,6 +56,8 @@ export function refitScope(old: Scope, types: ContentTypeDef[], excludedFields: 
     fields: (old.fields ?? []).filter((id) => open.has(id)),
     locales: (old.locales ?? []).filter((l) => locales.includes(l)),
     statuses: old.statuses ?? [],
+    // A tag that is gone matches nothing, so keeping it can't widen the run.
+    tags: old.tags ?? [],
   };
   const size = (s: Scope) => (s.contentTypes?.length ?? 0) + (s.fields?.length ?? 0) + (s.locales?.length ?? 0);
   return { scope, dropped: size(scope) < size(old) };
@@ -70,7 +72,17 @@ const STATUSES: Choice[] = [
 ];
 
 export function ScopeFields({ scope, onChange }: { scope: Scope; onChange: (s: Scope) => void }) {
-  const { sdk, types, settings } = useServices();
+  const { sdk, space, types, settings } = useServices();
+  const [tags, setTags] = useState<Choice[]>([]);
+  useEffect(() => {
+    let closed = false;
+    // Without the tags the choice is left out, and everything else still works.
+    space.tags().then((list) => !closed && setTags(list.map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))), () => undefined);
+    return () => {
+      closed = true;
+    };
+  }, [space]);
+  const tagChoices = [...tags, ...(scope.tags ?? []).filter((id) => !tags.some((t) => t.id === id)).map((id) => ({ id, name: id }))];
   const chosen = scope.contentTypes ?? [];
 
   const fields = useMemo(() => {
@@ -106,6 +118,7 @@ export function ScopeFields({ scope, onChange }: { scope: Scope; onChange: (s: S
         />
       )}
       <Picker label="Status" all="Any status" options={STATUSES} value={scope.statuses ?? []} onChange={(v) => set({ statuses: v as EntryStatus[] })} />
+      {tagChoices.length > 0 && <Picker label="Entry tags" all="Any tag, or none" options={tagChoices} value={scope.tags ?? []} onChange={(v) => set({ tags: v })} />}
     </div>
   );
 }

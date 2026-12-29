@@ -1,6 +1,6 @@
 {
   "name": "swaperoo",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "Search and replace, and content clean-up, across a whole Contentful space.",
   "type": "module",
@@ -13,6 +13,7 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "setup": "node scripts/setup.mjs",
     "create-app-definition": "contentful-app-scripts create-app-definition",
     "install-app": "contentful-app-scripts install",
     "upload": "contentful-app-scripts upload --bundle-dir ./build",

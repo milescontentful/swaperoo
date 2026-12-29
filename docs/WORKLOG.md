@@ -2,7 +2,7 @@
 
 Bugs, install problems and open questions. Newest first in each list. When you find something, add a line with the date, what you did, what happened and what you expected.
 
-## State of this version (0.5.0, 2026-12-29)
+## State of this version (0.6.0, 2026-12-29)
 
 Tested against a strict stand-in for Contentful, with a small sample and a made-up space of over 1,000 messy entries in five languages. Every run in those tests is undone and compared character by character. The built app was also driven from install to publish, undo and the entry panel through Contentful's real app SDK, with a stand-in page around it. **It has not run in a real Contentful space.**
 
@@ -26,6 +26,9 @@ These rest on Contentful's documentation or developer packages, and only a real 
 
 | Date | Problem | Status |
 | --- | --- | --- |
+| 2026-12-29 | `npm run setup` registers and uploads the app. It has only met a stand-in for Contentful's API, not a real organization. | If it fails, follow “Doing step 2 by hand” in the install guide |
+| 2026-12-29 | Registering by hand asks eight questions, and one wrong answer hides part of the app. | Fixed by `npm run setup` |
+| 2026-12-29 | Install did nothing, without a message, when Contentful's current settings couldn't be read. | Fixed |
 | 2026-12-29 | Recent Chrome versions may block or ask about pages that load from `localhost`. This affects `npm start`, not the uploaded app. | See the install guide |
 
 ## Seen in a real space
@@ -53,6 +56,9 @@ Checked through a Contentful connector in a test environment, not with the app i
 
 | Date | Bug |
 | --- | --- |
+| 2026-12-29 | An empty “Replace with” ticked every match for removal, though people also search just to see where words are used. |
+| 2026-12-29 | Looking at another tab threw away a search and its ticks. |
+| 2026-12-29 | A failed rename in Past runs was titled as if the list couldn't be loaded. |
 | 2026-12-29 | An error named a field by its internal ID, not the name editors see. |
 | 2026-12-29 | A search missed a phrase written with two spaces, so part of the old name stayed behind. |
 | 2026-12-29 | Clean-up could leave repeated list items when correcting them made them the same. |

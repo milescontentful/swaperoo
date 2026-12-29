@@ -105,7 +105,7 @@ export function HistoryTab({ onAgain, onBusy }: { onAgain: (run: RunSummary) => 
   );
   return (
     <>
-      {error && <Note variant="negative" className="sw-gap" title="Past runs couldn’t be loaded">{error}</Note>}
+      {error && <Note variant="negative" className="sw-gap" title={runs.length ? 'That didn’t work' : 'Past runs couldn’t be loaded'}>{error}</Note>}
       {!runs.length && !error && <Paragraph>Nothing has been changed yet. Each run is listed here, so you can undo it or use it again.</Paragraph>}
       {runs.length > 0 && <Paragraph>Runs are kept for {settings.undoDays} days. After that they can’t be undone or used again, unless you save them under a name.</Paragraph>}
       {[true, false].map((saved) => {

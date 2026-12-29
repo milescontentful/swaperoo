@@ -1,6 +1,6 @@
 {
   "name": "swaperoo",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "description": "Search and replace, and content clean-up, across a whole Contentful space.",
   "type": "module",

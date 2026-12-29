@@ -2,7 +2,7 @@
 
 Bugs, install problems and open questions. Newest first in each list. When you find something, add a line with the date, what you did, what happened and what you expected.
 
-## State of this version (0.4.0, 2026-12-29)
+## State of this version (0.4.1, 2026-12-29)
 
 Tested against a strict stand-in for Contentful, with a small sample and a made-up space of over 1,000 messy entries in five languages. Every run in those tests is undone and compared character by character. The built app was also driven from install to publish, undo and the entry panel through Contentful's real app SDK, with a stand-in page around it. **It has not run in a real Contentful space.**
 
@@ -36,6 +36,8 @@ Checked through a Contentful connector in a test environment, not with the app i
 - An out-of-date save is refused with `VersionMismatch` and an empty message, so the app supplies its own words.
 - Text over 256 characters in a short field is refused on **save**. Every other field rule only counts on **publish**.
 - One entry can be published in one language and changed in another. The app only saves such an entry.
+- The “Swaperoo run” content type and an undo record in the app's format are accepted, and the history's own query finds the record. Links stored inside a record don't make it show up as an entry that uses them.
+- Rich text saved by the app, including the empty piece left after a half-bold phrase, can be saved and published.
 - A page of 1,000 long entries never arrived. The app asks for smaller pages when that happens.
 
 ## Known limits
@@ -51,6 +53,12 @@ Checked through a Contentful connector in a test environment, not with the app i
 
 | Date | Bug |
 | --- | --- |
+| 2026-12-29 | A search missed a phrase written with two spaces, so part of the old name stayed behind. |
+| 2026-12-29 | Clean-up could leave repeated list items when correcting them made them the same. |
+| 2026-12-29 | “e-mails” stayed as it was when “e-mail” became “email”. |
+| 2026-12-29 | One kind of hidden character (U+200C) was not removed. |
+| 2026-12-29 | With a filter on, the results could miss that ticked changes don't fit a field together. |
+| 2026-12-29 | An acronym beside a product name was put in lowercase in titles. |
 | 2026-12-29 | Changing tabs during an undo stopped it without saying so. The tabs now wait. |
 | 2026-12-29 | A lost connection marked every remaining entry as failed. The run now stops and can be finished later. |
 | 2026-12-29 | A title in capitals stayed that way when a product name in it was corrected first. |

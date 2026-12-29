@@ -16,6 +16,7 @@ const GROUPS: { id: RuleGroup; name: string; about: string }[] = [
 const NEEDS: Record<NonNullable<Rule['needs']>, { ready: (s: Settings) => boolean; text: string }> = {
   names: { ready: (s) => s.standards.names.length > 0, text: 'Add your approved names in Settings to use this.' },
   tags: { ready: (s) => s.standards.tags.length > 0, text: 'Add your approved tags in Settings to use this.' },
+  words: { ready: (s) => s.standards.words.length > 0, text: 'Add your preferred words in Settings to use this.' },
   dateFields: { ready: (s) => s.dateFields.length > 0, text: 'Choose which fields hold dates in Settings to use this.' },
 };
 

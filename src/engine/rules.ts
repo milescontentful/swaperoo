@@ -1,4 +1,4 @@
-import { addressRanges, codeRanges, escapeRegExp, overlaps, wholeWordPattern } from './text';
+import { addressRanges, buildFinder, codeRanges, escapeRegExp, findAll, overlaps, wholeWordPattern } from './text';
 import type { Edit } from './types';
 import { applyEdits, editsFor, readBlocks } from './values';
 
@@ -6,6 +6,8 @@ import { applyEdits, editsFor, readBlocks } from './values';
 export interface Standards {
   names: Term[];
   tags: Term[];
+  /** House style, such as “email” instead of “e-mail”. */
+  words: Term[];
   /** Words that keep their capitals in titles, such as USB. */
   keepCapitals: string[];
   dateFormat: DateFormat;
@@ -41,7 +43,7 @@ export interface Rule {
   name: string;
   example: [string, string];
   /** What the rule needs from the settings screen before it can do anything. */
-  needs?: 'names' | 'tags' | 'dateFields';
+  needs?: 'names' | 'tags' | 'words' | 'dateFields';
   apply: (value: unknown, ctx: ValueContext) => unknown;
 }
 
@@ -60,17 +62,27 @@ const eachShort =
 /** Tidying never empties a value, because an empty value can mean something to a website. */
 const keepFilled = (before: string, after: string) => (after ? after : before);
 
-export function sentenceCase(text: string, locale: string, keep: string[]): string {
+/** `fixed` lists names with their own capitals. They stay as they are and don't count when judging the title. */
+export function sentenceCase(text: string, locale: string, keep: string[], fixed: string[] = []): string {
   // German and Luxembourgish capitalize every noun, so this rule would be wrong there.
   if (/^(de|lb)\b/i.test(locale)) return text;
   const words = [...text.matchAll(/[\p{L}\p{M}\p{N}'’&]+/gu)].filter((m) => /\p{L}/u.test(m[0]));
   if (words.length < 2) return text;
 
+  const own = [...fixed, ...UNITS.split('|')].flatMap((name) =>
+    [...text.matchAll(new RegExp(wholeWordPattern(escapeRegExp(name), name), 'gu'))].map((m): [number, number] => [m.index, m.index + m[0].length]),
+  );
+  const isOwn = (m: RegExpMatchArray) => overlaps(own, m.index!, m.index! + m[0].length);
+  const judged = words.filter((m) => !isOwn(m));
+  if (!judged.length) return text;
+
   const isUpper = (w: string) => w === w.toUpperCase() && w !== w.toLowerCase();
   const isCapped = (w: string) => /^\p{Lu}/u.test(w);
-  const shouting = words.every((m) => !/\p{L}/u.test(m[0]) || isUpper(m[0]));
+  // Beside a name, one or two short words in capitals are more likely acronyms, as in "Everyday Plan API", than shouting.
+  const enough = judged.length === words.length || (judged.length > 1 && judged.some((m) => [...m[0]].length > 4));
+  const shouting = enough && judged.every((m) => isUpper(m[0]));
   // "Visit Paris in spring" is already sentence case. Only step in when most longer words are capitalized.
-  const rest = words.slice(1).filter((m) => [...m[0]].length > 3);
+  const rest = words.slice(1).filter((m) => !isOwn(m) && [...m[0]].length > 3);
   const capped = rest.filter((m) => isCapped(m[0])).length;
   if (!shouting && (capped < 2 || capped / rest.length < 0.7)) return text;
 
@@ -85,7 +97,8 @@ export function sentenceCase(text: string, locale: string, keep: string[]): stri
     const starts = i === 0 || /[.!?:]\s+["“‘(]*$/u.test(between);
     const base = lower.replace(/['’]s$/u, '');
     let next: string;
-    if (kept.has(lower)) next = kept.get(lower)!;
+    if (isOwn(m)) next = word;
+    else if (kept.has(lower)) next = kept.get(lower)!;
     else if (kept.has(base)) next = kept.get(base)! + word.slice(base.length).toLocaleLowerCase(locale);
     else if (!shouting && isUpper(word) && [...word].length > 1) next = word;
     else if (/^\P{Lu}*\p{Ll}+\p{Lu}|^\p{Lu}+\p{Ll}+\p{Lu}/u.test(word)) next = word;
@@ -175,21 +188,72 @@ function approveNames(value: unknown, ctx: ValueContext): unknown {
     const finder = nameFinder(term);
     if (!finder) continue;
     const approved = term.approved.trim();
-    const edits: Edit[] = [];
-    for (const block of readBlocks(next, ctx.type)) {
-      if (block.isAddress) continue;
-      const skip = [...addressRanges(block.text), ...(ctx.type === 'Text' ? codeRanges(block.text) : [])];
-      for (const m of block.text.matchAll(finder)) {
-        const end = m.index + m[0].length;
-        if (m[0] === approved || overlaps(skip, m.index, end)) continue;
-        // Names split by formatting are left for a person.
-        edits.push(...(editsFor(block, m.index, end, approved) ?? []));
-      }
-    }
-    if (edits.length) next = applyEdits(next, edits);
+    next = fixText(next, ctx, (text) => fixes(text, finder, () => approved).filter((f) => text.slice(f.start, f.end) !== approved));
   }
   return next;
 }
+
+interface Fix {
+  start: number;
+  end: number;
+  text: string;
+}
+
+/** Makes small fixes in any kind of text, and leaves code, web addresses and half-formatted words alone. */
+function fixText(value: unknown, ctx: ValueContext, find: (text: string) => Fix[]): unknown {
+  const edits: Edit[] = [];
+  for (const block of readBlocks(value, ctx.type)) {
+    if (block.isAddress) continue;
+    const skip = [
+      ...addressRanges(block.text),
+      ...(ctx.type === 'Text' ? [...codeRanges(block.text), ...layoutRanges(block.text)] : []),
+      ...block.pieces.filter((p) => /[#+]code\b/.test(p.format)).map((p): [number, number] => [p.at, p.at + p.text.length]),
+    ];
+    for (const f of find(block.text)) {
+      if (!overlaps(skip, f.start, f.end)) edits.push(...(editsFor(block, f.start, f.end, f.text) ?? []));
+    }
+  }
+  return edits.length ? applyEdits(value, edits) : value;
+}
+
+/** Lines where Markdown gives spaces a meaning: indented code and tables. */
+const layoutRanges = (text: string): [number, number][] =>
+  [...text.matchAll(/^(?: {4,}|\t|\s*\|).*$/gm)].map((m) => [m.index, m.index + m[0].length]);
+
+const fixes = (text: string, re: RegExp, to: (m: RegExpMatchArray) => string): Fix[] =>
+  [...text.matchAll(re)].map((m) => ({ start: m.index!, end: m.index! + m[0].length, text: to(m) }));
+
+/** Carries the capitals of the old word over to the new one. */
+function likeBefore(found: string, approved: string): string {
+  if (approved !== approved.toLowerCase()) return approved;
+  if (found.length > 1 && found === found.toUpperCase() && found !== found.toLowerCase()) return approved.toUpperCase();
+  return /^\p{Lu}/u.test(found) ? capitalize(approved, 'en') : approved;
+}
+
+function preferWords(value: unknown, ctx: ValueContext): unknown {
+  const plain = { matchCase: false, wholeWord: true };
+  const terms = ctx.standards.words.filter((t) => t.approved.trim());
+  const right = terms.map((t) => buildFinder({ find: t.approved.trim(), ...plain })!);
+  // Longer words go first, so “web site” isn't taken for “site”.
+  const wrong = terms
+    .flatMap((t) => t.variants.map((v) => ({ find: v.trim(), approved: t.approved.trim() })))
+    .filter((v) => v.find)
+    .sort((a, b) => b.find.length - a.find.length)
+    .map((v) => ({ ...v, finder: buildFinder({ find: v.find, ...plain })! }));
+  return fixText(value, ctx, (text) => {
+    // “site” shouldn't be replaced inside the approved “our site map”.
+    const taken = right.flatMap((re) => findAll(text, re)).map((m): [number, number] => [m.start, m.end]);
+    return wrong.flatMap(({ finder, approved }) =>
+      findAll(text, finder).flatMap((m) => {
+        if (overlaps(taken, m.start, m.end)) return [];
+        taken.push([m.start, m.end]);
+        return [{ start: m.start, end: m.end, text: likeBefore(m.text, approved) }];
+      }),
+    );
+  });
+}
+
+const UNITS = 'KB|MB|GB|TB|PB|kB|kg|mg|cm|mm|km|ml|kWh|MHz|GHz|Mbps|Gbps|ms';
 
 /** Gives approved names their capitals back after a title was put in lowercase. */
 const restoreNames = (text: string, names: Term[]) =>
@@ -211,7 +275,10 @@ export function approvedTerm(text: string, terms: Term[]): string | undefined {
 const dedupe = (value: unknown, ctx: ValueContext) =>
   ctx.type === 'Array' && Array.isArray(value) && new Set(value).size < value.length ? [...new Set(value)] : value;
 
-/** In the order they run. Hidden characters go first so later rules see clean text. */
+/**
+ * In the order they run. Hidden characters go first so later rules see clean text, and
+ * titles come after every rule that can change how a title is judged.
+ */
 export const RULES: Rule[] = [
   {
     id: 'hidden',
@@ -264,13 +331,50 @@ export const RULES: Rule[] = [
     apply: dedupe,
   },
   {
+    id: 'names',
+    group: 'consistent',
+    name: 'Use the approved product name',
+    example: ['AcmeRouter, ACME router', 'Acme Router'],
+    needs: 'names',
+    apply: approveNames,
+  },
+  {
+    id: 'words',
+    group: 'consistent',
+    name: 'Use your preferred words',
+    example: ['e-mail', 'email'],
+    needs: 'words',
+    apply: preferWords,
+  },
+  {
+    id: 'body',
+    group: 'consistent',
+    name: 'Fix spaces in longer text',
+    example: ['Fast··setup , no code', 'Fast setup, no code'],
+    apply: (value, ctx) => {
+      if (isShort(ctx)) return value;
+      const single = fixText(value, ctx, (t) => fixes(t, /(?<=\S) {2,}(?=\S)/gu, () => ' '));
+      // French puts a space before : ; ! and ? on purpose.
+      const marks = /^fr\b/i.test(ctx.locale) ? ',.' : ',.;:!?';
+      return fixText(single, ctx, (t) => fixes(t, new RegExp(`(?<=[\\p{L}\\p{N})]) +(?=[${marks}](?:\\s|$))`, 'gu'), () => ''));
+    },
+  },
+  {
+    id: 'units',
+    group: 'consistent',
+    name: 'Put a space between a number and its unit',
+    example: ['10GB', '10 GB'],
+    apply: (value, ctx) =>
+      ctx.isDate ? value : fixText(value, ctx, (t) => fixes(t, new RegExp(`(?<![\\p{L}\\p{N}.,_/-])(\\d+(?:[.,]\\d+)*)(${UNITS})(?![\\p{L}\\p{N}_/-])`, 'gu'), (m) => `${m[1]} ${m[2]}`)),
+  },
+  {
     id: 'titles',
     group: 'consistent',
     name: 'Put titles in sentence case',
     example: ['SPRING SALE ON USB HUBS', 'Spring sale on USB hubs'],
     apply: (value, ctx) => {
       if (!ctx.isTitle || ctx.type !== 'Symbol' || typeof value !== 'string') return value;
-      const next = sentenceCase(value, ctx.locale, ctx.standards.keepCapitals);
+      const next = sentenceCase(value, ctx.locale, ctx.standards.keepCapitals, [...ctx.standards.names, ...ctx.standards.words].map((t) => t.approved.trim()).filter((n) => n && n !== n.toLowerCase()));
       return next === value ? value : restoreNames(next, ctx.standards.names);
     },
   },
@@ -285,14 +389,6 @@ export const RULES: Rule[] = [
       const parsed = parseDate(value, ctx.standards.dateOrder);
       return parsed && 'date' in parsed ? formatDate(parsed.date, ctx.standards.dateFormat) : value;
     },
-  },
-  {
-    id: 'names',
-    group: 'consistent',
-    name: 'Use the approved product name',
-    example: ['AcmeRouter, ACME router', 'Acme Router'],
-    needs: 'names',
-    apply: approveNames,
   },
   {
     id: 'tags',
@@ -333,6 +429,7 @@ export function normalizeValue(value: unknown, ctx: ValueContext, ruleIds: strin
 export const DEFAULT_STANDARDS: Standards = {
   names: [],
   tags: [],
+  words: [],
   keepCapitals: ['USB', 'FAQ', 'API', 'SEO', 'CMS', 'URL', 'HTML', 'CSS', 'PDF', 'AI', 'UK', 'US', 'EU', 'TV', 'CEO'],
   dateFormat: 'iso',
   dateOrder: 'ask',

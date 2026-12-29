@@ -2,11 +2,14 @@ import { Badge, Button, Heading, Note, Paragraph, Subheading, Text, TextLink } f
 import { useEffect, useState } from 'react';
 import type { Place } from '../contentful/history';
 import type { OutcomeStatus, Run } from '../engine';
-import { canUndo, publishableIds, publishRun, undoRun } from '../engine';
+import { canUndo, finishRun, publishableIds, publishRun, undoRun, unfinishedIds } from '../engine';
+import { plainId } from '../contentful/space';
+import { Arrive } from './Arrive';
 import type { Confirm } from './ConfirmDialog';
 import { ConfirmDialog } from './ConfirmDialog';
+import { downloadCsv } from './csv';
 import { ProgressPanel, useWork } from './work';
-import { plural, useServices } from './services';
+import { openItem, plural, useServices } from './services';
 
 const LABELS: Record<OutcomeStatus, string> = {
   waiting: 'Not reached',
@@ -28,7 +31,7 @@ const VARIANTS: Record<OutcomeStatus, 'positive' | 'secondary' | 'warning' | 'ne
 };
 const SHOWN = 50;
 
-export function RunResult({ run: first, onChange }: { run: Run; onChange?: (run: Run) => void }) {
+export function RunResult({ run: first, onBusy }: { run: Run; onBusy: (busy: boolean) => void }) {
   const { sdk, controls, settings, history } = useServices();
   const [run, setRun] = useState(first);
   const [place, setPlace] = useState<Place>('space');
@@ -36,6 +39,11 @@ export function RunResult({ run: first, onChange }: { run: Run; onChange?: (run:
   const [shown, setShown] = useState(SHOWN);
   const work = useWork();
 
+  const isBusy = Boolean(work.busy);
+  useEffect(() => {
+    onBusy(isBusy);
+    return () => onBusy(false);
+  }, [isBusy, onBusy]);
   useEffect(() => {
     void history.placeOf(run.id).then(setPlace);
   }, [history, run.id]);
@@ -44,17 +52,24 @@ export function RunResult({ run: first, onChange }: { run: Run; onChange?: (run:
   const count = (...s: OutcomeStatus[]) => run.entries.filter((e) => s.includes(statusOf(e.id))).length;
   const undone = run.state === 'undone';
   const changed = count('saved', 'published');
-  const left = count('skipped', 'failed', 'waiting', 'kept');
+  const left = count('skipped', 'kept');
+  const failed = count('failed');
+  const waiting = count('waiting');
+  const number = (n: number) => n.toLocaleString('en-US');
   const ready = settings.allowPublish ? publishableIds(run) : [];
 
   const finish = (next: Run) => {
     setRun({ ...next });
-    onChange?.(next);
   };
   const undo = (ids?: string[]) =>
     work.start(ids ? 'Undoing one entry' : 'Undoing the run', async (progress, shouldStop) => {
       finish(await undoRun(structuredClone(run), { ...controls, onProgress: progress, shouldStop }, ids));
     });
+  const complete = () =>
+    work.start('Finishing the run', async (progress, shouldStop) => {
+      finish(await finishRun(structuredClone(run), { ...controls, onProgress: progress, shouldStop }));
+    });
+  const unfinished = unfinishedIds(run).length;
   const publish = () => {
     setConfirm(null);
     void work.start('Publishing', async (progress, shouldStop) => {
@@ -74,16 +89,25 @@ export function RunResult({ run: first, onChange }: { run: Run; onChange?: (run:
 
   return (
     <section>
-      <Heading as="h2" marginBottom="spacing2Xs">{heading}</Heading>
+      <Arrive><Heading as="h2" marginBottom="spacing2Xs">{heading}</Heading></Arrive>
       <Text fontColor="gray600">
         {run.title}, {new Date(run.startedAt).toLocaleString()}
       </Text>
       {work.error && <Note variant="negative" className="sw-gap" title="That didn’t work">{work.error}</Note>}
       <div className="sw-numbers">
-        <div><b>{count('published')}</b>published</div>
-        <div><b>{count('saved')}</b>saved, not published</div>
-        <div><b>{undone ? count('undone') : left}</b>{undone ? 'put back' : 'left alone or failed'}</div>
+        {undone ? (
+          <div><b>{number(count('undone'))}</b>put back</div>
+        ) : (
+          <>
+            <div><b>{number(count('published'))}</b>published</div>
+            <div><b>{number(count('saved'))}</b>saved, not published</div>
+          </>
+        )}
+        <div><b>{number(left)}</b>left alone</div>
+        {failed > 0 && <div><b>{number(failed)}</b>failed</div>}
+        {waiting > 0 && <div><b>{number(waiting)}</b>not reached</div>}
       </div>
+      {run.stopReason && <Note variant="warning" className="sw-gap">{run.stopReason}</Note>}
       {run.state === 'running' && (
         <Note variant="warning" className="sw-gap">
           The page was probably closed while this was running, so the list below may be out of date. Undo is still safe: it
@@ -120,8 +144,9 @@ export function RunResult({ run: first, onChange }: { run: Run; onChange?: (run:
             Publish {plural(ready.length, 'entry', 'entries')}
           </Button>
         )}
+        {unfinished > 0 && <Button onClick={() => void complete()}>Finish the other {plural(unfinished, 'entry', 'entries')}</Button>}
         {canUndo(run) && <Button onClick={() => void undo()}>Undo this run</Button>}
-        <Button variant="transparent" onClick={() => downloadReport(run)}>Download report</Button>
+        <Button variant="transparent" onClick={() => downloadCsv(`swaperoo-${run.startedAt.slice(0, 10)}-${run.id}`, reportRows(run))}>Download report</Button>
       </div>
       <Subheading marginBottom="none">Entries</Subheading>
       <ul className="sw-rows">
@@ -131,7 +156,7 @@ export function RunResult({ run: first, onChange }: { run: Run; onChange?: (run:
           return (
             <li key={e.id}>
               <div>
-                <TextLink as="button" onClick={() => void sdk.navigator.openEntry(e.id, { slideIn: true })}>{e.title}</TextLink>
+                <TextLink as="button" onClick={() => openItem(sdk, e.id)}>{e.title}</TextLink>
                 <Text as="div" fontColor="gray600" fontSize="fontSizeS">
                   {e.contentTypeName}, {plural(e.changes, 'change')}
                   {reason ? `. ${reason}` : ''}
@@ -153,26 +178,10 @@ export function RunResult({ run: first, onChange }: { run: Run; onChange?: (run:
   );
 }
 
-/** A leading =, +, - or @ would run as a formula in a spreadsheet, so it is made plain text. */
-export const csvCell = (v: string | number) => {
-  const s = String(v);
-  return `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
-};
-
-export function reportCsv(run: Run): string {
-  const rows = run.entries.map((e) => {
+const reportRows = (run: Run) => [
+  ['Entry', 'Content type', 'Entry ID', 'Changes', 'Result', 'Note'],
+  ...run.entries.map((e) => {
     const o = run.outcomes[e.id];
-    return [e.title, e.contentTypeName, e.id, e.changes, LABELS[o?.status ?? 'waiting'], o?.reason ?? ''];
-  });
-  return [['Entry', 'Content type', 'Entry ID', 'Changes', 'Result', 'Note'], ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n');
-}
-
-function downloadReport(run: Run) {
-  // The mark at the start tells Excel the file is UTF-8.
-  const url = URL.createObjectURL(new Blob(['\ufeff', reportCsv(run)], { type: 'text/csv' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `swaperoo-${run.startedAt.slice(0, 10)}-${run.id}.csv`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
+    return [e.title, e.contentTypeName, plainId(e.id), e.changes, LABELS[o?.status ?? 'waiting'], o?.reason ?? ''];
+  }),
+];

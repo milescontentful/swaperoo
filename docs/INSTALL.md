@@ -64,9 +64,11 @@ People use Swaperoo with their own Contentful role, so nobody can change more th
 
 1. Search for a phrase you know is in the space and compare the number of matches with what you expect.
 2. Save a small change, check the entry, then undo it.
-3. Edit an entry in another tab between the preview and the save. It should be left alone.
-4. Publish one entry that other entries use, and read the list in the dialog.
-5. Sign in as someone who can't publish. There should be no publish button.
+3. Paste two or three replacements at once with **Paste a list**.
+4. In Settings, add a product name and press **Look for misspellings in your content**.
+5. Edit an entry in another tab between the preview and the save. It should be left alone.
+6. Publish one entry that other entries use, and read the list in the dialog.
+7. Sign in as someone who can't publish. There should be no publish button.
 
 ## Working on the code
 

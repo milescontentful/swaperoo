@@ -10,7 +10,7 @@ const root = createRoot(document.getElementById('root')!);
 
 if (import.meta.env.MODE === 'demo') {
   const { Demo } = await import('./demo/Demo');
-  root.render(<Demo />);
+  root.render(<StrictMode><Demo /></StrictMode>);
 } else if (window.self === window.top) {
   // Opened directly, for example at localhost:3000. There is no Contentful around us to talk to.
   root.render(

@@ -8,7 +8,8 @@ import { applyEdits, editsFor, readBlocks } from './values';
 import { newProblem, problemWith } from './validate';
 
 export interface SearchOptions {
-  query: TextQuery;
+  /** Every one is matched against the original text, so “A to B” and “B to A” swap the two. */
+  queries: TextQuery[];
   scope: Scope;
   /** When false, page addresses are never searched. */
   includeSlugs: boolean;
@@ -18,9 +19,15 @@ export interface SearchOptions {
 const SPLIT = 'Part of this phrase is formatted differently, for example half in bold. Change it by hand in the entry.';
 
 export function searchEntry(entry: EntryData, type: ContentTypeDef, options: SearchOptions): EntryPlan | null {
-  const { query, scope } = options;
-  const finder = buildFinder(query);
-  if (!finder || !inScope(entry, scope)) return null;
+  const { scope } = options;
+  // Longer phrases go first, so “Starter Plan Plus” isn't taken for “Starter Plan”.
+  const finders = [...options.queries]
+    .sort((a, b) => b.find.length - a.find.length)
+    .flatMap((query) => {
+      const finder = buildFinder(query);
+      return finder ? [{ query, finder }] : [];
+    });
+  if (!finders.length || !inScope(entry, scope)) return null;
 
   const changes: Change[] = [];
   const values: Record<string, unknown> = {};
@@ -29,7 +36,7 @@ export function searchEntry(entry: EntryData, type: ContentTypeDef, options: Sea
     if (isSlug && !options.includeSlugs) continue;
     for (const locale of openLocales(entry, field.id, scope)) {
       const value = entry.fields[field.id][locale];
-      const found = searchValue(entry.sys.id, field, locale, value, query, finder, isSlug);
+      const found = searchValue(entry.sys.id, field, locale, value, finders, isSlug);
       if (!found.length) continue;
       changes.push(...found);
       values[fieldKey(field.id, locale)] = value;
@@ -43,18 +50,26 @@ function searchValue(
   field: FieldDef,
   locale: string,
   value: unknown,
-  query: TextQuery,
-  finder: RegExp,
+  finders: { query: TextQuery; finder: RegExp }[],
   isSlug: boolean,
 ): Change[] {
   const out: Change[] = [];
   readBlocks(value, field.type).forEach((block, blockIndex) => {
-    const slugFind = isSlug ? slugify(query.find) : '';
-    if (isSlug && !slugFind) return;
-    // Page addresses use hyphens, so look for that spelling there.
-    const re = isSlug ? new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(slugFind)}(?![\\p{L}\\p{N}])`, 'giu') : finder;
     const addresses = isSlug || block.isAddress ? [] : addressRanges(block.text);
-    for (const m of findAll(block.text, re)) {
+    const taken: [number, number][] = [];
+    const matches = finders.flatMap(({ query, finder }) => {
+      // Page addresses use hyphens, so look for that spelling there.
+      const slugFind = isSlug ? slugify(query.find) : '';
+      if (isSlug && !slugFind) return [];
+      const re = isSlug ? new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(slugFind)}(?![\\p{L}\\p{N}])`, 'giu') : finder;
+      return findAll(block.text, re).flatMap((m) => {
+        if (overlaps(taken, m.start, m.end)) return [];
+        taken.push([m.start, m.end]);
+        return [{ ...m, query }];
+      });
+    });
+    for (const m of matches.sort((a, b) => a.start - b.start)) {
+      const { query } = m;
       const text = isSlug ? slugify(query.replace) : replacementFor(m.text, query);
       if (text === m.text) continue;
       const caution: Caution | undefined = isSlug

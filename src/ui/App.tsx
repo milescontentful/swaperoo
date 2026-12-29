@@ -1,6 +1,6 @@
 import type { ConfigAppSDK, KnownAppSDK, PageAppSDK, SidebarAppSDK } from '@contentful/app-sdk';
 import { locations } from '@contentful/app-sdk';
-import { Flex, Note, Spinner, Text } from '@contentful/f36-components';
+import { Button, Flex, Note, Paragraph, Spinner, Text } from '@contentful/f36-components';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { ConfigScreen } from './ConfigScreen';
@@ -31,11 +31,20 @@ export function App({ sdk }: { sdk: KnownAppSDK }) {
 function WithServices({ sdk, children }: { sdk: KnownAppSDK; children: ReactNode }) {
   const [services, setServices] = useState<Services | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
+    setError(null);
     loadServices(sdk).then(setServices, (e) => setError(messageOf(e)));
-  }, [sdk]);
+  }, [sdk, tries]);
 
-  if (error) return <Note variant="negative" title="Swaperoo couldn’t load" className="sw-gap">{error}</Note>;
+  if (error) {
+    return (
+      <Note variant="negative" title="Swaperoo couldn’t load" className="sw-gap">
+        <Paragraph>{error}</Paragraph>
+        <Button size="small" onClick={() => setTries(tries + 1)}>Try again</Button>
+      </Note>
+    );
+  }
   if (!services) {
     return (
       <Flex alignItems="center" gap="spacingS" padding="spacingL">

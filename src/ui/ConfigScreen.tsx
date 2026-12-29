@@ -2,14 +2,15 @@ import type { AppState, ConfigAppSDK } from '@contentful/app-sdk';
 import { Button, Checkbox, Flex, FormControl, Heading, IconButton, Note, Paragraph, Select, Spinner, Subheading, Switch, TextInput } from '@contentful/f36-components';
 import { TrashSimpleIcon } from '@contentful/f36-icons';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ContentTypeDef, DateFormat, DateOrder, Term } from '../engine';
-import { isTextField, looseKey } from '../engine';
+import type { ContentTypeDef, DateFormat, DateOrder, Spelling, Term } from '../engine';
+import { isTextField, looseKey, SpellingFinder } from '../engine';
 import { ensureRunType } from '../contentful/history';
 import type { Settings } from '../contentful/settings';
 import { MAX_SETTINGS_BYTES, readSettings, settingsBytes, UNDO_CHOICES } from '../contentful/settings';
-import { Space } from '../contentful/space';
+import { MEDIA_ID, Space } from '../contentful/space';
 import { Picker } from './ScopeFields';
 import { messageOf } from './services';
+import { ProgressPanel, useWork } from './work';
 
 /** A term while it is being typed. The variants stay as one line of text until saving. */
 interface TermRow {
@@ -42,6 +43,12 @@ export function termProblem(rows: Pick<TermRow, 'approved' | 'variants'>[], what
   return null;
 }
 
+/** A preferred word does nothing until it says what to replace. */
+export function wordProblem(rows: Pick<TermRow, 'approved' | 'variants'>[]): string | null {
+  const empty = rows.find((r) => r.approved.trim() && !list(r.variants).length);
+  return empty ? `Add the words that “${empty.approved.trim()}” should replace.` : null;
+}
+
 /** Keeps the panel where it is for content types that already have it. */
 export function sidebarState(current: AppState | null, chosen: string[]): AppState {
   return {
@@ -55,6 +62,7 @@ export function ConfigScreen({ sdk }: { sdk: ConfigAppSDK }) {
   const [sidebarIn, setSidebarIn] = useState<string[]>([]);
   const [names, setNames] = useState<TermRow[]>([]);
   const [tags, setTags] = useState<TermRow[]>([]);
+  const [words, setWords] = useState<TermRow[]>([]);
   const [capitals, setCapitals] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [installed, setInstalled] = useState(false);
@@ -73,6 +81,7 @@ export function ConfigScreen({ sdk }: { sdk: ConfigAppSDK }) {
         setSettings(s);
         setNames(toRows(s.standards.names));
         setTags(toRows(s.standards.tags));
+        setWords(toRows(s.standards.words));
         setCapitals(s.standards.keepCapitals.join(', '));
         setSidebarIn(Object.entries(state?.EditorInterface ?? {}).filter(([, v]) => v.sidebar).map(([id]) => id));
         setInstalled(isInstalled);
@@ -85,7 +94,7 @@ export function ConfigScreen({ sdk }: { sdk: ConfigAppSDK }) {
     })();
   }, [sdk]);
 
-  const problem = termProblem(names, 'name') ?? termProblem(tags, 'tag');
+  const problem = termProblem(names, 'name') ?? termProblem(tags, 'tag') ?? termProblem(words, 'word') ?? wordProblem(words);
 
   const save = async () => {
     if (!settings) return false as const;
@@ -100,10 +109,10 @@ export function ConfigScreen({ sdk }: { sdk: ConfigAppSDK }) {
       excludedContentTypes: settings.excludedContentTypes.filter((id) => known.has(id)),
       excludedFields: settings.excludedFields.filter(fieldKnown),
       dateFields: settings.dateFields.filter(fieldKnown),
-      standards: { ...settings.standards, names: toTerms(names), tags: toTerms(tags), keepCapitals: list(capitals) },
+      standards: { ...settings.standards, names: toTerms(names), tags: toTerms(tags), words: toTerms(words), keepCapitals: list(capitals) },
     };
     if (settingsBytes(next) > MAX_SETTINGS_BYTES) {
-      sdk.notifier.error('Your lists of names and tags are too long for Contentful to store. Please shorten them.');
+      sdk.notifier.error('Your lists of names, tags and words are too long for Contentful to store. Please shorten them.');
       return false as const;
     }
     if (next.historyIn === 'space') {
@@ -136,6 +145,7 @@ export function ConfigScreen({ sdk }: { sdk: ConfigAppSDK }) {
   if (error) return <Note variant="negative" title="Settings couldn’t be loaded" className="sw-gap">{error}</Note>;
   if (!settings) return <Spinner />;
   const { standards } = settings;
+  const withPanel = types.filter((t) => t.id !== MEDIA_ID);
   const setStandards = (patch: Partial<Settings['standards']>) => set({ standards: { ...standards, ...patch } });
 
   return (
@@ -202,6 +212,8 @@ export function ConfigScreen({ sdk }: { sdk: ConfigAppSDK }) {
         <Subheading as="h2">Your standards</Subheading>
         <Paragraph>Optional. The “Make consistent” clean-ups use these. You can add them later.</Paragraph>
         <TermEditor title="Product and brand names" rows={names} onChange={setNames} addLabel="Add a name" example={['Acme Router', 'Acme Box, AR-100']} help="Different spacing, hyphens and capitals are caught on their own. Only list other spellings, separated by commas." />
+        <Spellings sdk={sdk} types={types} rows={names} onAdd={(key, variant) => setNames(names.map((r) => (r.key === key ? { ...r, variants: [r.variants.trim(), variant].filter(Boolean).join(', ') } : r)))} />
+        <TermEditor title="Preferred words" rows={words} onChange={setWords} addLabel="Add a word" example={['email', 'e-mail, E mail']} help="Your house style. The words on the right are replaced by the one on the left, with the same capitals as before." />
         <TermEditor title="Tags" rows={tags} onChange={setTags} addLabel="Add a tag" example={['How-to', 'tutorial, guide']} help="Used for entry tags and for lists of short text. The approved entry tag has to exist in the space already." />
         <FormControl>
           <FormControl.Label>Words that keep their capitals in titles</FormControl.Label>
@@ -232,13 +244,61 @@ export function ConfigScreen({ sdk }: { sdk: ConfigAppSDK }) {
       <section className="sw-section">
         <Subheading as="h2">Panel beside entries</Subheading>
         <Paragraph>A small panel that starts a search from an entry and can undo the last bulk change to it.</Paragraph>
-        <Checkbox isChecked={types.length > 0 && sidebarIn.length === types.length} isIndeterminate={sidebarIn.length > 0 && sidebarIn.length < types.length} onChange={() => setSidebarIn(sidebarIn.length === types.length ? [] : types.map((t) => t.id))}>
+        <Checkbox isChecked={withPanel.length > 0 && sidebarIn.length === withPanel.length} isIndeterminate={sidebarIn.length > 0 && sidebarIn.length < withPanel.length} onChange={() => setSidebarIn(sidebarIn.length === withPanel.length ? [] : withPanel.map((t) => t.id))}>
           Show it for every content type
         </Checkbox>
         <div style={{ marginTop: 16 }}>
-          <Picker label="Or choose content types" all="None" options={types} value={sidebarIn} onChange={setSidebarIn} />
+          <Picker label="Or choose content types" all="None" options={withPanel} value={sidebarIn} onChange={setSidebarIn} />
         </div>
       </section>
+    </div>
+  );
+}
+
+/** Reads the whole space once and lists words that look like misspellings of the approved names. */
+function Spellings({ sdk, types, rows, onAdd }: { sdk: ConfigAppSDK; types: ContentTypeDef[]; rows: TermRow[]; onAdd: (key: number, variant: string) => void }) {
+  const work = useWork();
+  const [found, setFound] = useState<{ key: number; approved: string; spellings: Spelling[] }[] | null>(null);
+  const named = rows.filter((r) => r.approved.trim());
+  if (!named.length) return null;
+
+  const look = () =>
+    void work.start('Reading your content', async (onProgress, shouldStop) => {
+      setFound(null);
+      const finders = named.map((r) => ({ key: r.key, approved: r.approved.trim(), finder: new SpellingFinder(toTerms([r])[0]) }));
+      const byId = new Map(types.map((t) => [t.id, t]));
+      await new Space(sdk, sdk.cma).scan(
+        types.map((t) => t.id),
+        (entry) => {
+          const type = byId.get(entry.sys.contentType.sys.id);
+          if (type) for (const f of finders) f.finder.add(entry, type);
+        },
+        (done, total) => onProgress({ done, total }),
+        shouldStop,
+      );
+      setFound(finders.map(({ finder, ...f }) => ({ ...f, spellings: finder.spellings().slice(0, 20) })));
+    });
+
+  if (work.busy) return <ProgressPanel work={work} />;
+  // A spelling that has been added, here or by hand, leaves the list.
+  const listed = (key: number) => new Set(list(rows.find((r) => r.key === key)?.variants ?? '').map(looseKey));
+  const open = (found ?? []).filter((f) => rows.some((r) => r.key === f.key)).map((f) => ({ ...f, spellings: f.spellings.filter((s) => !listed(f.key).has(looseKey(s.text))) }));
+  const any = open.some((f) => f.spellings.length);
+  return (
+    <div style={{ marginBottom: 24 }}>
+      <Button size="small" onClick={look}>Look for misspellings in your content</Button>
+      {work.error && <Note variant="negative" className="sw-gap">{work.error}</Note>}
+      {found && !any && <Note className="sw-gap">No other misspellings were found.</Note>}
+      {open.filter((f) => f.spellings.length).map((f) => (
+        <div key={f.key} className="sw-gap">
+          <Paragraph marginBottom="spacingXs">These look like “{f.approved}”. Add the ones that are wrong.</Paragraph>
+          <div className="sw-actions">
+            {f.spellings.map((s) => (
+              <Button key={s.text} size="small" aria-label={`Add ${s.text}`} onClick={() => onAdd(f.key, s.text)}>{s.text} ({s.count.toLocaleString('en-US')})</Button>
+            ))}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

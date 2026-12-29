@@ -1,3 +1,4 @@
+import { finishRun, GatewayError, LOST, unfinishedIds } from '../src/engine';
 import { describe, expect, it } from 'vitest';
 import type { EntryData } from '../src/engine';
 import { applyRun, canUndo, isCleanLive, prepareRun, publishableIds, publishRun, searchEntry, tickedByDefault, undoRun } from '../src/engine';
@@ -9,7 +10,7 @@ const setup = (entries: EntryData[]) => {
   const store = new MemoryStore();
   const plans = entries.flatMap(
     (e) =>
-      searchEntry(e, t, { query: { find: 'Old', replace: 'New', matchCase: false, wholeWord: true, keepCase: true }, scope: {}, includeSlugs: true, defaultLocale: 'en-US' }) ?? [],
+      searchEntry(e, t, { queries: [{ find: 'Old', replace: 'New', matchCase: false, wholeWord: true, keepCase: true }], scope: {}, includeSlugs: true, defaultLocale: 'en-US' }) ?? [],
   );
   const prepared = prepareRun(plans, tickedByDefault, { id: 'r1', kind: 'replace', title: 'Old to New', ruleIds: [], now: new Date() });
   const controls = { gateway: space, store };
@@ -17,6 +18,58 @@ const setup = (entries: EntryData[]) => {
   return { space, store, controls, go };
 };
 const title = (s: FakeSpace, id = 'e1') => s.peek(id).fields.title['en-US'];
+
+describe('a run that did not finish', () => {
+  const many = () => Array.from({ length: 30 }, (_, i) => entry({ title: 'Old', intro: 'Hi' }, { id: `e${i}` }));
+  it('stops when the connection is gone, then finishes later', async () => {
+    const { space, store, controls, go } = setup(many());
+    const save = space.saveEntry.bind(space);
+    let n = 0;
+    space.saveEntry = async (e) => {
+      if (++n > 10) throw new Error('Network Error');
+      return save(e);
+    };
+    const run = await go();
+    expect(run).toMatchObject({ state: 'stopped', stopReason: LOST });
+    // It gave up quickly and didn't try all 30.
+    expect(n).toBeLessThan(25);
+    expect(unfinishedIds(run)).toHaveLength(20);
+
+    space.saveEntry = save;
+    space.edit('e29', 'title', 'Old but edited');
+    space.edit('e28', 'intro', 'Another field');
+    const done = await finishRun(await store.get('r1'), controls);
+    expect(done.state).toBe('done');
+    expect(done.stopReason).toBeUndefined();
+    expect(title(space, 'e29')).toBe('Old but edited');
+    expect(done.outcomes.e29.status).toBe('skipped');
+    expect([title(space, 'e28'), space.peek('e28').fields.intro['en-US']]).toEqual(['New', 'Another field']);
+    expect(unfinishedIds(done)).toEqual([]);
+    await undoRun(done, controls);
+    expect(title(space, 'e3')).toBe('Old');
+  });
+  it('recognizes a save whose answer was lost', async () => {
+    const { space, controls, go } = setup([entry({ title: 'Old' })]);
+    const save = space.saveEntry.bind(space);
+    space.saveEntry = async (e) => {
+      await save(e);
+      throw new Error('Network Error');
+    };
+    const run = await go();
+    expect(run.outcomes.e1.status).toBe('failed');
+    space.saveEntry = save;
+    const done = await finishRun(run, controls);
+    expect(done.outcomes.e1.status).toBe('saved');
+    expect(space.saves).toHaveLength(1);
+  });
+  it('does not stop for entries that are refused one by one', async () => {
+    const { space, go } = setup(many());
+    for (let i = 0; i < 20; i++) space.failSave.set(`e${i}`, new GatewayError('forbidden', 'no'));
+    const run = await go();
+    expect(run.state).toBe('done');
+    expect(title(space, 'e25')).toBe('New');
+  });
+});
 
 describe('applying', () => {
   it('saves without publishing, then publishes when asked', async () => {

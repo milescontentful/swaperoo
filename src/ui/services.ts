@@ -1,10 +1,11 @@
 import type { KnownAppSDK } from '@contentful/app-sdk';
 import { createContext, useContext } from 'react';
 import type { ContentTypeDef, RunControls } from '../engine';
+import { toGatewayError } from '../contentful/errors';
 import { BrowserHistory, History, SpaceHistory } from '../contentful/history';
 import type { Settings } from '../contentful/settings';
 import { readSettings } from '../contentful/settings';
-import { Space } from '../contentful/space';
+import { isMedia, plainId, Space } from '../contentful/space';
 
 export interface Services {
   sdk: KnownAppSDK;
@@ -43,6 +44,11 @@ export function useServices(): Services {
   return services;
 }
 
+/** Opens an entry or a media file on top of the app, so the person keeps their place. */
+export const openItem = (sdk: KnownAppSDK, id: string) =>
+  void (isMedia(id) ? sdk.navigator.openAsset(plainId(id), { slideIn: true }) : sdk.navigator.openEntry(id, { slideIn: true }));
+
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
-export const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** Contentful's web app sends errors as plain objects, so they need reading first. */
+export const messageOf = (e: unknown) => toGatewayError(e).message;
 export const newRunId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;

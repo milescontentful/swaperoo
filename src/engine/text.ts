@@ -15,8 +15,12 @@ export interface TextMatch {
   text: string;
 }
 
-/** Scripts written without spaces between words, where "whole word" has no meaning. */
-const NO_SPACES = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Thai}\p{sc=Lao}\p{sc=Khmer}\p{sc=Myanmar}]/u;
+/**
+ * Scripts where words touch, so "whole word" has no meaning. Korean has spaces,
+ * but adds its endings straight onto a word, also onto a Latin product name.
+ */
+const TOUCHING = '\\p{sc=Han}\\p{sc=Hiragana}\\p{sc=Katakana}ー\\p{sc=Hangul}\\p{sc=Thai}\\p{sc=Lao}\\p{sc=Khmer}\\p{sc=Myanmar}';
+const NO_SPACES = new RegExp(`[${TOUCHING}]`, 'u');
 const WORD = '\\p{L}\\p{M}\\p{N}_';
 const WORD_CHAR = new RegExp(`[${WORD}]`, 'u');
 
@@ -28,8 +32,8 @@ const needsEdge = (ch: string) => WORD_CHAR.test(ch) && !NO_SPACES.test(ch);
 
 /** Wraps a pattern so that it only matches whole words, judged by the text it starts and ends with. */
 export function wholeWordPattern(pattern: string, sample: string): string {
-  const before = needsEdge(firstChar(sample)) ? `(?<![${WORD}])` : '';
-  const after = needsEdge(lastChar(sample)) ? `(?![${WORD}])` : '';
+  const before = needsEdge(firstChar(sample)) ? `(?<!(?![${TOUCHING}])[${WORD}])` : '';
+  const after = needsEdge(lastChar(sample)) ? `(?!(?![${TOUCHING}])[${WORD}])` : '';
   return `${before}(?:${pattern})${after}`;
 }
 

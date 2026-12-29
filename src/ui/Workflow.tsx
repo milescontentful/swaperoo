@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Change, ContentTypeDef, EntryData, EntryPlan, Run, RunSetup } from '../engine';
 import { applyRun, combinedProblems, fieldKey, prepareRun, tickedByDefault } from '../engine';
+import { Arrive } from './Arrive';
 import { ChangeList } from './ChangeList';
 import type { Confirm } from './ConfirmDialog';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -24,6 +25,20 @@ export interface Job {
   note?: string;
 }
 
+/** At the pace the request queue allows. */
+const SAVES_A_MINUTE = 350;
+
+/** What the person ticked or unticked, by entry and then by change. */
+type Picks = Map<string, Map<string, boolean>>;
+
+interface Count {
+  /** Fields whose ticked changes break a rule together. */
+  problems: Map<string, string>;
+  /** Changes that are ticked and can be saved. */
+  ready: Set<string>;
+  addresses: number;
+}
+
 interface Props {
   job: Job | null;
   /** The form is hidden while results are on screen. */
@@ -36,40 +51,52 @@ export function Workflow({ job, children, onBusy, onReset }: Props) {
   const { space, controls, settings, typeById } = useServices();
   const [plans, setPlans] = useState<EntryPlan[] | null>(null);
   const [cutShort, setCutShort] = useState(false);
-  const [picks, setPicks] = useState<Map<string, boolean>>(new Map());
+  const [picks, setPicks] = useState<Picks>(new Map());
   const [confirm, setConfirm] = useState<(Confirm & { publish: boolean }) | null>(null);
   const [run, setRun] = useState<Run | null>(null);
   const work = useWork();
   const started = useRef<Job | null>(null);
-  const isBusy = Boolean(work.busy);
+  const [resultBusy, setResultBusy] = useState(false);
+  const isBusy = Boolean(work.busy) || resultBusy;
 
   useEffect(() => onBusy(isBusy), [isBusy, onBusy]);
 
-  const isPicked = useCallback((c: Change) => !c.blocked && (picks.get(c.id) ?? tickedByDefault(c)), [picks]);
+  const isPicked = useCallback((c: Change) => !c.blocked && (picks.get(c.entryId)?.get(c.id) ?? tickedByDefault(c)), [picks]);
 
-  const problems = useMemo(() => {
-    const out = new Map<string, string>();
-    for (const plan of plans ?? []) {
+  /**
+   * What is ticked in each entry. Kept per entry, so one tick in a run of
+   * many thousands of changes only recounts the entry it belongs to.
+   */
+  const counted = useRef(new WeakMap<EntryPlan, { picks: Map<string, boolean> | undefined; count: Count }>());
+  const countOf = useCallback(
+    (plan: EntryPlan): Count => {
+      const mine = picks.get(plan.entryId);
+      const known = counted.current.get(plan);
+      if (known && known.picks === mine) return known.count;
       const type = typeById.get(plan.contentTypeId);
-      if (!type || plan.changes.length < 2) continue;
-      for (const [key, problem] of combinedProblems(plan, type, isPicked)) out.set(`${plan.entryId}|${key}`, problem);
-    }
-    return out;
-  }, [plans, isPicked, typeById]);
-
-  /** Ticked, and able to be saved. */
-  const isReady = useCallback(
-    (c: Change) => isPicked(c) && !problems.has(`${c.entryId}|${fieldKey(c.fieldId, c.locale)}`),
-    [isPicked, problems],
+      const problems = type && plan.changes.length > 1 ? combinedProblems(plan, type, isPicked) : new Map<string, string>();
+      const ready = plan.canEdit ? plan.changes.filter((c) => isPicked(c) && !problems.has(fieldKey(c.fieldId, c.locale))) : [];
+      const count = { problems, ready: new Set(ready.map((c) => c.id)), addresses: ready.filter((c) => c.caution).length };
+      counted.current.set(plan, { picks: mine, count });
+      return count;
+    },
+    [picks, isPicked, typeById],
   );
 
+  // The list may hold only part of an entry's changes, but a problem comes from all of them together.
+  const byEntry = useMemo(() => new Map((plans ?? []).map((plan) => [plan.entryId, plan])), [plans]);
+  const problemsOf = useCallback((shown: EntryPlan) => countOf(byEntry.get(shown.entryId) ?? shown).problems, [byEntry, countOf]);
+
+  const readyOf = useCallback((plan: EntryPlan) => countOf(plan).ready, [countOf]);
+
   const totals = useMemo(() => {
-    const t = { changes: 0, entries: 0, found: 0, publishIds: [] as string[], live: 0, waiting: 0, drafts: 0 };
+    const t = { changes: 0, addresses: 0, entries: 0, found: 0, publishIds: [] as string[], live: 0, waiting: 0, drafts: 0 };
     for (const plan of plans ?? []) {
       t.found += plan.changes.length;
-      const n = plan.canEdit ? plan.changes.filter(isReady).length : 0;
-      if (!n) continue;
-      t.changes += n;
+      const { ready, addresses } = countOf(plan);
+      if (!ready.size) continue;
+      t.addresses += addresses;
+      t.changes += ready.size;
       t.entries++;
       if (plan.status === 'draft') t.drafts++;
       else if (!plan.cleanLive) t.waiting++;
@@ -77,7 +104,7 @@ export function Workflow({ job, children, onBusy, onReset }: Props) {
       if (plan.cleanLive && plan.canPublish) t.publishIds.push(plan.entryId);
     }
     return t;
-  }, [plans, isReady]);
+  }, [plans, countOf]);
 
   const apply = useCallback(
     async (list: EntryPlan[], ready: (c: Change) => boolean, theJob: Job, publish: boolean) => {
@@ -133,21 +160,30 @@ export function Workflow({ job, children, onBusy, onReset }: Props) {
     setRun(null);
     onReset();
   };
-  const pick = (changes: Change[], on: boolean) =>
+  const pick = useCallback((changes: Change[], on: boolean) =>
     setPicks((old) => {
       const next = new Map(old);
-      for (const c of changes) next.set(c.id, on);
+      const copied = new Set<string>();
+      for (const c of changes) {
+        if (!copied.has(c.entryId)) {
+          copied.add(c.entryId);
+          next.set(c.entryId, new Map(next.get(c.entryId)));
+        }
+        next.get(c.entryId)!.set(c.id, on);
+      }
       return next;
-    });
+    }), []);
 
   if (work.busy) return <ProgressPanel work={work} />;
   if (run) {
     return (
       <>
-        <RunResult run={run} />
-        <div className="sw-foot">
-          <Button onClick={reset}>Start again</Button>
-        </div>
+        <RunResult run={run} onBusy={setResultBusy} />
+        {!resultBusy && (
+          <div className="sw-foot">
+            <Button onClick={reset}>Start again</Button>
+          </div>
+        )}
       </>
     );
   }
@@ -157,6 +193,7 @@ export function Workflow({ job, children, onBusy, onReset }: Props) {
     const n = plural(totals.changes, 'change');
     const live = totals.publishIds.length;
     const lines = [`${n} in ${plural(totals.entries, 'entry', 'entries')} will be saved.`];
+    if (totals.addresses) lines.push(`This includes ${plural(totals.addresses, 'page or link address', 'page and link addresses')}. Links to the old addresses may stop working.`);
     if (totals.found > totals.changes) lines.push(`${plural(totals.found - totals.changes, 'other', 'others')} will be left alone.`);
     if (publish) {
       lines.push(`${plural(live, 'live entry goes', 'live entries go')} out on your website right away.`);
@@ -166,6 +203,8 @@ export function Workflow({ job, children, onBusy, onReset }: Props) {
     } else {
       lines.push('Your website stays as it is until someone publishes.');
     }
+    const minutes = Math.round((totals.entries + (publish ? live : 0)) / SAVES_A_MINUTE);
+    if (minutes > 0) lines.push(`This takes about ${plural(minutes, 'minute')}. Keep the page open until it’s done.`);
     setConfirm({
       publish,
       title: publish ? `Save and publish ${n}?` : `Save ${n}?`,
@@ -185,7 +224,7 @@ export function Workflow({ job, children, onBusy, onReset }: Props) {
       )}
       {plans && !plans.length && (
         <section className="sw-gap">
-          <Heading as="h2">{job?.kind === 'clean' ? 'Everything is already tidy' : 'No matches'}</Heading>
+          <Arrive><Heading as="h2">{job?.kind === 'clean' ? 'Everything is already tidy' : 'No matches'}</Heading></Arrive>
           <Paragraph>
             {cutShort
               ? 'You stopped before every entry was checked.'
@@ -208,7 +247,7 @@ export function Workflow({ job, children, onBusy, onReset }: Props) {
               You stopped before every entry was checked, so there may be more matches than these.
             </Note>
           )}
-          <ChangeList noun={job?.kind === 'clean' ? ['possible change', 'possible changes'] : ['match', 'matches']} plans={plans} isPicked={isPicked} problems={problems} onPick={pick} />
+          <ChangeList noun={job?.kind === 'clean' ? ['possible change', 'possible changes'] : ['match', 'matches']} plans={plans} isPicked={isPicked} problemsOf={problemsOf} readyOf={readyOf} onPick={pick} />
           <div className="sw-foot sw-between">
             <Text>
               <b>{plural(totals.changes, 'change')}</b> ready in {plural(totals.entries, 'entry', 'entries')}
@@ -229,7 +268,9 @@ export function Workflow({ job, children, onBusy, onReset }: Props) {
           onConfirm={() => {
             const { publish } = confirm;
             setConfirm(null);
-            if (plans && job) void apply(plans, isReady, job, publish);
+            if (!plans || !job) return;
+            const ready = new Set(plans.flatMap((plan) => [...countOf(plan).ready]));
+            void apply(plans, (c) => ready.has(c.id), job, publish);
           }}
         />
       )}

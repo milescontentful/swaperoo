@@ -13,13 +13,14 @@ export interface Choice {
 export function Picker({ label, all, options, value, onChange, help }: { label: string; all: string; options: Choice[]; value: string[]; onChange: (v: string[]) => void; help?: string }) {
   const [search, setSearch] = useState('');
   const shown = options.filter((o) => o.name.toLowerCase().includes(search.trim().toLowerCase()));
+  const picked = options.filter((o) => value.includes(o.id)).map((o) => o.name);
   return (
     <FormControl>
       <FormControl.Label>{label}</FormControl.Label>
       <Multiselect
         placeholder={all}
-        toggleButtonAriaLabel={label}
-        currentSelection={options.filter((o) => value.includes(o.id)).map((o) => o.name)}
+        toggleButtonAriaLabel={`${label}: ${picked.join(', ') || all}`}
+        currentSelection={picked}
         onClearSelection={() => onChange([])}
         noMatchesMessage="Nothing found"
         popoverProps={{ isFullWidth: true, listMaxHeight: 260 }}

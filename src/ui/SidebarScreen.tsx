@@ -49,7 +49,7 @@ export function SidebarScreen({ sdk }: { sdk: SidebarAppSDK }) {
     const entry: EntryData = { sys: { id: entryId, version: 1, contentType: { sys: { id: type.id } } }, fields };
     // The replacement only has to differ from the words, in page addresses too, so that each match is counted.
     const query = { find, replace: `${find}x`, matchCase: false, wholeWord: true, keepCase: false };
-    return searchEntry(entry, type, { query, scope: {}, includeSlugs: true, defaultLocale: sdk.locales.default })?.changes.length ?? 0;
+    return searchEntry(entry, type, { queries: [query], scope: {}, includeSlugs: true, defaultLocale: sdk.locales.default })?.changes.length ?? 0;
   }, [sdk, type, find, entryId]);
 
   const open = (e: FormEvent) => {

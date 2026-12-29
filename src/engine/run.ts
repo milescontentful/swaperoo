@@ -50,6 +50,8 @@ export type RunChanges = Record<string, FieldChange[]>;
 /** The choices behind a run, kept so that it can be used again. */
 export interface RunSetup {
   /** Only for search and replace. Clean-ups are named by the run's `ruleIds`. */
+  queries?: TextQuery[];
+  /** How version 0.2 stored it, when a run had one replacement. */
   query?: TextQuery;
   scope: Scope;
 }
@@ -66,6 +68,10 @@ export interface RunSummary {
   changeCount: number;
   /** Missing from runs made before version 0.2. */
   setup?: RunSetup;
+  /** Named runs are kept past the undo period, so their search or clean-up can be used again. */
+  savedAs?: string;
+  /** Why a run stopped, when nobody asked it to. */
+  stopReason?: string;
 }
 
 export interface Run extends RunSummary {
@@ -148,6 +154,9 @@ const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
  */
 const GROUP = 40;
 const AT_ONCE = 3;
+/** This many failures in a row mean the connection is gone, not that the entries are wrong. */
+const LOST_AFTER = 6;
+export const LOST = 'Contentful stopped answering, so this stopped early. Check your connection and try again.';
 
 async function eachEntry(
   run: Run,
@@ -157,6 +166,9 @@ async function eachEntry(
   onError: (id: string, e: unknown) => Outcome,
 ): Promise<boolean> {
   let done = 0;
+  let failures = 0;
+  const isLost = () => failures >= LOST_AFTER;
+  run.stopReason = undefined;
   for (let i = 0; i < ids.length; i += GROUP) {
     if (controls.shouldStop?.()) return false;
     const group = ids.slice(i, i + GROUP);
@@ -169,19 +181,26 @@ async function eachEntry(
     }
     const queue = [...group];
     const worker = async () => {
-      while (queue.length && !controls.shouldStop?.()) {
+      while (queue.length && !controls.shouldStop?.() && !isLost()) {
         const id = queue.shift()!;
         try {
           const entry = found.get(id);
           if (!entry) throw readError ?? new GatewayError('missing', 'This entry no longer exists.');
           run.outcomes[id] = await work(id, entry);
+          failures = 0;
         } catch (e) {
+          if (e instanceof GatewayError && e.kind !== 'other') failures = 0;
+          else failures++;
           run.outcomes[id] = onError(id, e);
         }
         controls.onProgress?.({ done: ++done, total: ids.length });
       }
     };
     await Promise.all(Array.from({ length: AT_ONCE }, worker));
+    if (isLost()) {
+      run.stopReason = LOST;
+      return false;
+    }
     // A missed progress note is harmless: undo compares real content, not this record.
     if (i + GROUP < ids.length) await controls.store.update(run).catch(() => undefined);
     if (queue.length) return false;
@@ -209,6 +228,43 @@ export async function applyRun(
       const saved = await gateway.saveEntry(entry);
       const outcome: Outcome = { status: 'saved', version: saved.sys.version, publishable };
       return publish && publishable ? publishSaved(saved, outcome, gateway) : outcome;
+    },
+    (_, e) =>
+      e instanceof GatewayError && e.kind === 'conflict'
+        ? { status: 'skipped', reason: EDITED_SINCE_PREVIEW }
+        : { status: 'failed', reason: messageOf(e) },
+  );
+  run.state = finished ? 'done' : 'stopped';
+  run.finishedAt = new Date().toISOString();
+  await store.update(run).catch(() => undefined);
+  return run;
+}
+
+/** Entries a run was meant to change but didn't reach, or couldn't save. */
+export const unfinishedIds = (run: Run) =>
+  run.state === 'undone' ? [] : run.entries.map((e) => e.id).filter((id) => ['waiting', 'failed'].includes(run.outcomes[id]?.status ?? 'waiting'));
+
+/**
+ * Finishes a run that was stopped or cut off. The preview may be long ago, so
+ * an entry only changes when every field still holds the text that was shown.
+ */
+export async function finishRun(run: Run, controls: RunControls): Promise<Run> {
+  const { gateway, store } = controls;
+  const changes = await store.changes(run.id);
+  const finished = await eachEntry(
+    run,
+    unfinishedIds(run),
+    controls,
+    async (id, entry) => {
+      const holds = (c: FieldChange, v: unknown) => sameValue(readField(entry, c.fieldId, c.locale), v);
+      const list = changes[id] ?? [];
+      // The save went through last time, but its answer was lost.
+      if (list.every((c) => holds(c, c.after))) return { status: 'saved', version: entry.sys.version };
+      if (!list.every((c) => holds(c, c.before))) return { status: 'skipped', reason: EDITED_SINCE_PREVIEW };
+      const publishable = isCleanLive(entry);
+      for (const c of list) writeField(entry, c.fieldId, c.locale, c.after);
+      const saved = await gateway.saveEntry(entry);
+      return { status: 'saved', version: saved.sys.version, publishable };
     },
     (_, e) =>
       e instanceof GatewayError && e.kind === 'conflict'

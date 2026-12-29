@@ -3,7 +3,7 @@
 A Contentful app for content and marketing teams. It changes words across a whole space and keeps content consistent, with a before and after for every change and an undo for every run.
 
 - **Search and replace** changes one phrase or a whole list of them, in every text field, list and language, and in the titles and descriptions of media.
-- **Clean up** applies ready-made fixes, from stray spaces to approved product names and your preferred words.
+- **Clean up** applies ready-made fixes, from stray spaces to approved product names and your preferred words. **Check my content** shows how much each fix would change before you pick any.
 - **Past runs** lists what was changed. Undo a run, finish one that was interrupted, or save it under a name to use again.
 - **A panel beside each entry** starts a search from there and undoes the last bulk change to that entry.
 

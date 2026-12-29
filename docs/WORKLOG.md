@@ -2,7 +2,7 @@
 
 Bugs, install problems and open questions. Newest first in each list. When you find something, add a line with the date, what you did, what happened and what you expected.
 
-## State of this version (0.4.1, 2026-12-29)
+## State of this version (0.5.0, 2026-12-29)
 
 Tested against a strict stand-in for Contentful, with a small sample and a made-up space of over 1,000 messy entries in five languages. Every run in those tests is undone and compared character by character. The built app was also driven from install to publish, undo and the entry panel through Contentful's real app SDK, with a stand-in page around it. **It has not run in a real Contentful space.**
 

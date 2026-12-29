@@ -173,6 +173,19 @@ describe('search and replace', () => {
 
 describe('clean up', () => {
   const cleanTab = async () => user.click(await screen.findByRole('tab', { name: 'Clean up' }, wait));
+  it('shows what each clean-up would change, and changes nothing', async () => {
+    const fake = await open();
+    await cleanTab();
+    await press('Check my content');
+    await screen.findByText(/entries were checked/, {}, wait);
+    const rule = screen.getByRole('checkbox', { name: 'Remove spaces at the start and end' }).closest('.sw-rule')!;
+    const count = Number(/(\d+) changes? in/.exec(rule.textContent!)![1]);
+    expect(fake.calls).not.toContain('entry.update');
+    // The preview of that one clean-up finds the same number.
+    for (const box of screen.getAllByRole('checkbox', { checked: true })) if (!rule.contains(box)) await user.click(box);
+    await press('Preview changes');
+    await heading(new RegExp(`^${count} possible change`));
+  });
   it('previews first, and can save straight away after that', async () => {
     const fake = await open();
     await cleanTab();

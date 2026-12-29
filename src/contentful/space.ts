@@ -2,7 +2,7 @@ import type { CMAClient, KnownAppSDK } from '@contentful/app-sdk';
 import type { AssetProps, EntryProps } from 'contentful-management';
 import type { ContentGateway, ContentTypeDef, EntryData, EntryPlan, FieldDef, SpaceTag } from '../engine';
 import { entryTitle, statusOf } from '../engine';
-import type { GatewayError } from '../engine';
+import { GatewayError } from '../engine';
 import { toGatewayError } from './errors';
 import { RequestQueue } from './queue';
 
@@ -226,14 +226,28 @@ export class Space implements ContentGateway {
 
   async saveEntry(entry: EntryData): Promise<EntryData> {
     const id = plainId(entry.sys.id);
-    if (isMedia(entry.sys.id)) return fromAsset(await this.ask('write', () => this.cma.asset.update({ assetId: id }, toAsset(entry))));
-    return asData(await this.ask('write', () => this.cma.entry.update({ entryId: id }, asProps(entry))));
+    return this.write(entry, async () =>
+      isMedia(entry.sys.id) ? fromAsset(await this.cma.asset.update({ assetId: id }, toAsset(entry))) : asData(await this.cma.entry.update({ entryId: id }, asProps(entry))),
+    );
   }
 
   async publishEntry(entry: EntryData): Promise<EntryData> {
     const id = plainId(entry.sys.id);
-    if (isMedia(entry.sys.id)) return fromAsset(await this.ask('write', () => this.cma.asset.publish({ assetId: id }, toAsset(entry))));
-    return asData(await this.ask('write', () => this.cma.entry.publish({ entryId: id }, asProps(entry))));
+    return this.write(entry, async () =>
+      isMedia(entry.sys.id) ? fromAsset(await this.cma.asset.publish({ assetId: id }, toAsset(entry))) : asData(await this.cma.entry.publish({ entryId: id }, asProps(entry))),
+    );
+  }
+
+  /** Errors name a field by its ID, so this swaps in the name that editors know. */
+  private async write(entry: EntryData, request: () => Promise<EntryData>): Promise<EntryData> {
+    try {
+      return await this.ask('write', request);
+    } catch (e) {
+      if (!(e instanceof GatewayError) || e.kind !== 'invalid') throw e;
+      const types = await this.contentTypes().catch(() => []);
+      const fields = types.find((t) => t.id === entry.sys.contentType.sys.id)?.fields ?? [];
+      throw new GatewayError('invalid', e.message.replace(/(?<=In the field “)[^”]+(?=”)/, (id) => fields.find((f) => f.id === id)?.name ?? id));
+    }
   }
 
   /** Other entries that use these ones, and so may show the new words once they are published. */

@@ -53,6 +53,7 @@ Checked through a Contentful connector in a test environment, not with the app i
 
 | Date | Bug |
 | --- | --- |
+| 2026-12-29 | An error named a field by its internal ID, not the name editors see. |
 | 2026-12-29 | A search missed a phrase written with two spaces, so part of the old name stayed behind. |
 | 2026-12-29 | Clean-up could leave repeated list items when correcting them made them the same. |
 | 2026-12-29 | “e-mails” stayed as it was when “e-mail” became “email”. |

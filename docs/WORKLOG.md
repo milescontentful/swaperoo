@@ -2,7 +2,7 @@
 
 Bugs, install problems and open questions. Newest first in each list. When you find something, add a line with the date, what you did, what happened and what you expected.
 
-## State of this version (0.1.0, 2026-12-29)
+## State of this version (0.2.0, 2026-12-29)
 
 Tested against a stand-in for Contentful with sample content. The built app also loads its settings screen through Contentful's real app SDK, with a stand-in page around it. **It has not run in a real Contentful space.**
 
@@ -53,7 +53,7 @@ These rest on Contentful's documentation or developer packages, and only a real 
 
 ## Ideas for later
 
-- Save a search or clean-up and run it again
+- Save a search or clean-up under a name, so it outlives the undo period
 - Suggest spelling variants by scanning the space
 - Several replacements in one run
 - Rules per language, and rules for phone numbers, units and currency

@@ -1,6 +1,7 @@
 import type { PageAppSDK } from '@contentful/app-sdk';
 import { Heading, Note, Tabs } from '@contentful/f36-components';
 import { useState } from 'react';
+import type { RunSummary } from '../engine';
 import { CleanTab } from './CleanTab';
 import { HistoryTab } from './HistoryTab';
 import { SearchTab } from './SearchTab';
@@ -21,12 +22,23 @@ const TABS = [
 export function PageScreen({ sdk }: { sdk: PageAppSDK }) {
   const { types } = useServices();
   const [tab, setTab] = useState('search');
+  const [again, setAgain] = useState<RunSummary | undefined>();
   const [busy, setBusy] = useState(false);
+  /** Fills in the form with an earlier run's choices. Nothing starts until the person asks. */
+  const startFrom = (run: RunSummary) => {
+    setAgain(run);
+    setTab(run.kind === 'clean' ? 'clean' : 'search');
+  };
+  // Going to a tab by hand starts with an empty form.
+  const openTab = (id: string) => {
+    setAgain(undefined);
+    setTab(id);
+  };
   return (
     <main className="sw-page">
       <Heading as="h1" fontSize="fontSizeXl" lineHeight="lineHeightXl">Swaperoo</Heading>
       {!types.length && <Note className="sw-gap">There are no content types here that Swaperoo may change. An admin can check this in Settings.</Note>}
-      <Tabs currentTab={tab} onTabChange={setTab}>
+      <Tabs currentTab={tab} onTabChange={openTab}>
         <Tabs.List variant="horizontal-divider">
           {TABS.map((t) => (
             // Leaving a tab stops its work, so the others wait until a run ends.
@@ -34,10 +46,10 @@ export function PageScreen({ sdk }: { sdk: PageAppSDK }) {
           ))}
         </Tabs.List>
         <Tabs.Panel id="search" className="sw-panel">
-          <SearchTab initialFind={findFromPath(sdk.parameters.invocation?.path)} onBusy={setBusy} />
+          <SearchTab again={again} initialFind={findFromPath(sdk.parameters.invocation?.path)} onBusy={setBusy} />
         </Tabs.Panel>
-        <Tabs.Panel id="clean" className="sw-panel"><CleanTab onBusy={setBusy} /></Tabs.Panel>
-        <Tabs.Panel id="history" className="sw-panel"><HistoryTab /></Tabs.Panel>
+        <Tabs.Panel id="clean" className="sw-panel"><CleanTab again={again} onBusy={setBusy} /></Tabs.Panel>
+        <Tabs.Panel id="history" className="sw-panel"><HistoryTab onAgain={startFrom} /></Tabs.Panel>
       </Tabs>
     </main>
   );

@@ -1,9 +1,9 @@
 import { Button, Checkbox, Heading, Note, Paragraph, Text, TextLink } from '@contentful/f36-components';
 import { useEffect, useState } from 'react';
-import type { Rule, RuleGroup, Scope, SpaceTag } from '../engine';
+import type { Rule, RuleGroup, RunSummary, Scope, SpaceTag } from '../engine';
 import { cleanEntry, RULES } from '../engine';
 import type { Settings } from '../contentful/settings';
-import { ScopeFields } from './ScopeFields';
+import { DROPPED, refitScope, ScopeFields } from './ScopeFields';
 import { messageOf, useServices } from './services';
 import type { Job } from './Workflow';
 import { Workflow } from './Workflow';
@@ -19,11 +19,14 @@ const NEEDS: Record<NonNullable<Rule['needs']>, { ready: (s: Settings) => boolea
   dateFields: { ready: (s) => s.dateFields.length > 0, text: 'Choose which fields hold dates in Settings to use this.' },
 };
 
-export function CleanTab({ onBusy }: { onBusy: (b: boolean) => void }) {
+export function CleanTab({ again, onBusy }: { again?: RunSummary; onBusy: (b: boolean) => void }) {
   const { sdk, space, history, types, settings } = useServices();
   const isReady = (r: Rule) => !r.needs || NEEDS[r.needs].ready(settings);
-  const [ruleIds, setRuleIds] = useState<string[]>(RULES.filter((r) => r.group === 'tidy').map((r) => r.id));
-  const [scope, setScope] = useState<Scope>({});
+  const [ruleIds, setRuleIds] = useState<string[]>(() =>
+    RULES.filter((r) => (again ? again.ruleIds.includes(r.id) && isReady(r) : r.group === 'tidy')).map((r) => r.id),
+  );
+  const [refit] = useState(() => refitScope(again?.setup?.scope ?? {}, types, settings.excludedFields, sdk.locales.available));
+  const [scope, setScope] = useState<Scope>(refit.scope);
   const [job, setJob] = useState<Job | null>(null);
   const [previewed, setPreviewed] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
@@ -67,6 +70,7 @@ export function CleanTab({ onBusy }: { onBusy: (b: boolean) => void }) {
       kind: 'clean',
       title: chosen.length === 1 ? chosen[0].name : `${chosen.length} clean-ups`,
       ruleIds,
+      setup: { scope },
       contentTypes: scope.contentTypes?.length ? scope.contentTypes : types.map((t) => t.id),
       withoutReview,
       find: (entry, type) => cleanEntry(entry, type, options),
@@ -99,6 +103,7 @@ export function CleanTab({ onBusy }: { onBusy: (b: boolean) => void }) {
           </section>
         ))}
       </div>
+      {refit.dropped && <Note variant="warning" className="sw-gap">{DROPPED}</Note>}
       <ScopeFields scope={scope} onChange={setScope} />
       <div className="sw-actions">
         <Button variant="primary" isDisabled={!chosen.length} onClick={() => void start(false)}>Preview changes</Button>

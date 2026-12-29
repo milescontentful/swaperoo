@@ -1,6 +1,6 @@
 import { FormControl, Multiselect } from '@contentful/f36-components';
 import { useMemo, useState } from 'react';
-import type { EntryStatus, Scope } from '../engine';
+import type { ContentTypeDef, EntryStatus, Scope } from '../engine';
 import { openFields } from '../engine';
 import { useServices } from './services';
 
@@ -40,6 +40,27 @@ export function Picker({ label, all, options, value, onChange, help }: { label: 
     </FormControl>
   );
 }
+
+/**
+ * Fits an earlier run's choices to the space as it is now. `dropped` warns that
+ * something is gone, because an empty list means everything and would widen the run.
+ */
+export function refitScope(old: Scope, types: ContentTypeDef[], excludedFields: string[], locales: string[]): { scope: Scope; dropped: boolean } {
+  const contentTypes = (old.contentTypes ?? []).filter((id) => types.some((t) => t.id === id));
+  const open = new Set(
+    types.filter((t) => !contentTypes.length || contentTypes.includes(t.id)).flatMap((t) => openFields(t, { excludedFields }).map((f) => f.id)),
+  );
+  const scope: Scope = {
+    contentTypes,
+    fields: (old.fields ?? []).filter((id) => open.has(id)),
+    locales: (old.locales ?? []).filter((l) => locales.includes(l)),
+    statuses: old.statuses ?? [],
+  };
+  const size = (s: Scope) => (s.contentTypes?.length ?? 0) + (s.fields?.length ?? 0) + (s.locales?.length ?? 0);
+  return { scope, dropped: size(scope) < size(old) };
+}
+
+export const DROPPED = 'Something this run was narrowed to is no longer available. Check the choices below before you continue.';
 
 const STATUSES: Choice[] = [
   { id: 'published', name: 'Published' },

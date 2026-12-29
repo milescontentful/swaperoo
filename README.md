@@ -4,7 +4,7 @@ A Contentful app for content and marketing teams. It changes words across a whol
 
 - **Search and replace** changes one phrase everywhere, in every text field, list and language.
 - **Clean up** applies ready-made fixes, from stray spaces to approved product names.
-- **Past runs** lists what was changed and undoes it.
+- **Past runs** lists what was changed. Undo a run, or use its choices again.
 - **A panel beside each entry** starts a search from there and undoes the last bulk change to that entry.
 
 ## Try it

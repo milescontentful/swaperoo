@@ -8,6 +8,8 @@ import { DEFAULT_SETTINGS, readSettings } from '../src/contentful/settings';
 import { Space } from '../src/contentful/space';
 import { sampleSpace } from '../src/demo/sample';
 import { sidebarState, termProblem } from '../src/ui/ConfigScreen';
+import { refitScope } from '../src/ui/ScopeFields';
+import { field, type } from './helpers';
 import { csvCell } from '../src/ui/RunResult';
 
 const quick = () => new RequestQueue(0, 1);
@@ -89,6 +91,19 @@ describe('undo records', () => {
     const now = Date.parse('2026-12-29');
     const gone = await pruneHistory({ remove } as never, [run('new', '2026-12-20'), run('no', '2026-10-01'), run('old', '2026-10-02')], 30, now);
     expect(gone).toEqual(['old']);
+  });
+});
+
+describe('using a run again', () => {
+  const page = type([field('title'), field('secret')]);
+  it('keeps choices that still exist', () => {
+    const old = { contentTypes: ['page'], fields: ['title'], locales: ['en-US'], statuses: ['draft' as const] };
+    expect(refitScope(old, [page], [], ['en-US'])).toEqual({ scope: old, dropped: false });
+  });
+  it('warns when something is gone, because the run would cover more', () => {
+    expect(refitScope({ contentTypes: ['gone'] }, [page], [], ['en-US'])).toMatchObject({ scope: { contentTypes: [] }, dropped: true });
+    expect(refitScope({ fields: ['secret'] }, [page], ['page.secret'], ['en-US']).dropped).toBe(true);
+    expect(refitScope({ locales: ['fr'] }, [page], [], ['en-US']).dropped).toBe(true);
   });
 });
 

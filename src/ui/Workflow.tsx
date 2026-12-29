@@ -1,7 +1,7 @@
 import { Button, Heading, Note, Paragraph, Text } from '@contentful/f36-components';
 import type { ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Change, ContentTypeDef, EntryData, EntryPlan, Run } from '../engine';
+import type { Change, ContentTypeDef, EntryData, EntryPlan, Run, RunSetup } from '../engine';
 import { applyRun, combinedProblems, fieldKey, prepareRun, tickedByDefault } from '../engine';
 import { ChangeList } from './ChangeList';
 import type { Confirm } from './ConfirmDialog';
@@ -16,6 +16,7 @@ export interface Job {
   /** Names the run in the history, such as “Starter Plan” to “Everyday Plan”. */
   title: string;
   ruleIds: string[];
+  setup: RunSetup;
   contentTypes: string[];
   find: (entry: EntryData, type: ContentTypeDef) => EntryPlan | null;
   /** Save as soon as the scan ends. Only for clean-up rules that were previewed before. */
@@ -80,7 +81,7 @@ export function Workflow({ job, children, onBusy, onReset }: Props) {
 
   const apply = useCallback(
     async (list: EntryPlan[], ready: (c: Change) => boolean, theJob: Job, publish: boolean) => {
-      const { run: next, changes, versions } = prepareRun(list, ready, { id: newRunId(), kind: theJob.kind, title: theJob.title, ruleIds: theJob.ruleIds, now: new Date() });
+      const { run: next, changes, versions } = prepareRun(list, ready, { id: newRunId(), kind: theJob.kind, title: theJob.title, ruleIds: theJob.ruleIds, setup: theJob.setup, now: new Date() });
       if (!next.entryCount) return;
       await work.start(publish ? 'Saving and publishing' : 'Saving changes', async (onProgress, shouldStop) => {
         setRun(await applyRun(next, changes, versions, publish, { ...controls, onProgress, shouldStop }));

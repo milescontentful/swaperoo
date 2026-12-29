@@ -7,7 +7,7 @@ import { isTextField, looseKey } from '../engine';
 import { ensureRunType } from '../contentful/history';
 import type { Settings } from '../contentful/settings';
 import { MAX_SETTINGS_BYTES, readSettings, settingsBytes, UNDO_CHOICES } from '../contentful/settings';
-import { Space } from '../contentful/space';
+import { MEDIA_ID, Space } from '../contentful/space';
 import { Picker } from './ScopeFields';
 import { messageOf } from './services';
 
@@ -136,6 +136,7 @@ export function ConfigScreen({ sdk }: { sdk: ConfigAppSDK }) {
   if (error) return <Note variant="negative" title="Settings couldn’t be loaded" className="sw-gap">{error}</Note>;
   if (!settings) return <Spinner />;
   const { standards } = settings;
+  const withPanel = types.filter((t) => t.id !== MEDIA_ID);
   const setStandards = (patch: Partial<Settings['standards']>) => set({ standards: { ...standards, ...patch } });
 
   return (
@@ -232,11 +233,11 @@ export function ConfigScreen({ sdk }: { sdk: ConfigAppSDK }) {
       <section className="sw-section">
         <Subheading as="h2">Panel beside entries</Subheading>
         <Paragraph>A small panel that starts a search from an entry and can undo the last bulk change to it.</Paragraph>
-        <Checkbox isChecked={types.length > 0 && sidebarIn.length === types.length} isIndeterminate={sidebarIn.length > 0 && sidebarIn.length < types.length} onChange={() => setSidebarIn(sidebarIn.length === types.length ? [] : types.map((t) => t.id))}>
+        <Checkbox isChecked={withPanel.length > 0 && sidebarIn.length === withPanel.length} isIndeterminate={sidebarIn.length > 0 && sidebarIn.length < withPanel.length} onChange={() => setSidebarIn(sidebarIn.length === withPanel.length ? [] : withPanel.map((t) => t.id))}>
           Show it for every content type
         </Checkbox>
         <div style={{ marginTop: 16 }}>
-          <Picker label="Or choose content types" all="None" options={types} value={sidebarIn} onChange={setSidebarIn} />
+          <Picker label="Or choose content types" all="None" options={withPanel} value={sidebarIn} onChange={setSidebarIn} />
         </div>
       </section>
     </div>

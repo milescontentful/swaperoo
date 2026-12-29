@@ -211,7 +211,10 @@ export function approvedTerm(text: string, terms: Term[]): string | undefined {
 const dedupe = (value: unknown, ctx: ValueContext) =>
   ctx.type === 'Array' && Array.isArray(value) && new Set(value).size < value.length ? [...new Set(value)] : value;
 
-/** In the order they run. Hidden characters go first so later rules see clean text. */
+/**
+ * In the order they run. Hidden characters go first so later rules see clean text, and
+ * names go before titles, because a corrected name can change how a title is judged.
+ */
 export const RULES: Rule[] = [
   {
     id: 'hidden',
@@ -264,6 +267,14 @@ export const RULES: Rule[] = [
     apply: dedupe,
   },
   {
+    id: 'names',
+    group: 'consistent',
+    name: 'Use the approved product name',
+    example: ['AcmeRouter, ACME router', 'Acme Router'],
+    needs: 'names',
+    apply: approveNames,
+  },
+  {
     id: 'titles',
     group: 'consistent',
     name: 'Put titles in sentence case',
@@ -285,14 +296,6 @@ export const RULES: Rule[] = [
       const parsed = parseDate(value, ctx.standards.dateOrder);
       return parsed && 'date' in parsed ? formatDate(parsed.date, ctx.standards.dateFormat) : value;
     },
-  },
-  {
-    id: 'names',
-    group: 'consistent',
-    name: 'Use the approved product name',
-    example: ['AcmeRouter, ACME router', 'Acme Router'],
-    needs: 'names',
-    apply: approveNames,
   },
   {
     id: 'tags',

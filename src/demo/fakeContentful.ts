@@ -1,9 +1,10 @@
 /**
- * A small stand-in for Contentful, for the demo and the screen tests. It keeps
- * versions, refuses out-of-date saves and answers the queries Swaperoo makes.
+ * A stand-in for Contentful, for the demo and the tests. It keeps versions,
+ * refuses out-of-date saves, unknown query settings, fields that don't exist and
+ * answers that are too big, and checks each field's rules when publishing.
  */
 import type { KnownAppSDK } from '@contentful/app-sdk';
-import type { EntryData } from '../engine';
+import type { EntryData, FieldValidation } from '../engine';
 
 type Json = Record<string, any>;
 
@@ -12,16 +13,56 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Errors cross into an app as JSON in the message, so the fake does the same. */
 const fail = (status: number, name: string, message = name) => Object.assign(new Error(JSON.stringify({ status, message, sys: { type: 'Error', id: name } })), { code: name });
 
-const links = (value: unknown): string[] => {
+const MAX_ANSWER = 7_340_032;
+const QUERY_KEYS = ['content_type', 'links_to_entry', 'links_to_asset', 'skip', 'limit', 'order', 'select', 'cursor', 'pageNext'];
+
+/** Contentful checks the kind of value on every save. */
+function wrongKind(f: Json, v: unknown): string | null {
+  if (v == null) return null;
+  const isText = typeof v === 'string';
+  if (f.type === 'Symbol') return !isText ? 'type' : v.length > 256 ? 'size' : null;
+  if (f.type === 'Text') return !isText ? 'type' : v.length > 50_000 ? 'size' : null;
+  if (f.type === 'Array') return !Array.isArray(v) || (f.items.type === 'Symbol' && v.some((x) => typeof x !== 'string' || x.length > 256)) ? 'type' : null;
+  if (f.type === 'RichText') return (v as Json).nodeType === 'document' && wellFormed(v as Json) ? null : 'type';
+  if (f.type === 'Integer') return Number.isInteger(v) ? null : 'type';
+  return null;
+}
+const wellFormed = (n: Json): boolean =>
+  n.nodeType === 'text' ? typeof n.value === 'string' && Array.isArray(n.marks) : Array.isArray(n.content) && typeof n.data === 'object' && n.content.every(wellFormed);
+
+/** The field's own rules only count when an entry is published. */
+function brokenRule(f: Json, values: Json, locale: string): string | null {
+  const v = values?.[locale];
+  if (v == null || v === '' || (Array.isArray(v) && !v.length)) return f.required ? 'required' : null;
+  const breaks = (x: string, rules: FieldValidation[] = []) =>
+    rules.some(
+      (r) =>
+        (r.in && !r.in.includes(x)) ||
+        (r.size && (x.length > (r.size.max ?? Infinity) || x.length < (r.size.min ?? 0))) ||
+        (r.regexp && !new RegExp(r.regexp.pattern, r.regexp.flags ?? '').test(x)),
+    );
+  if (typeof v === 'string') return breaks(v, f.validations) ? 'rule' : null;
+  if (f.type === 'Array' && f.items.type === 'Symbol') return v.some((x: string) => breaks(x, f.items.validations)) ? 'rule' : null;
+  return null;
+}
+const invalid = (details: string, path: unknown[]) =>
+  Object.assign(new Error(JSON.stringify({ status: 422, message: 'Validation error', details: { errors: [{ name: details, details: `Broke the ${details} rule`, path }] } })), { code: 'ValidationFailed' });
+
+const links = (value: unknown, kind = 'Entry'): string[] => {
   if (!value || typeof value !== 'object') return [];
   const v = value as Json;
-  if (v.sys?.type === 'Link') return v.sys.linkType === 'Entry' ? [v.sys.id] : [];
-  return Object.values(v).flatMap(links);
+  if (v.sys?.type === 'Link') return v.sys.linkType === kind ? [v.sys.id] : [];
+  return Object.values(v).flatMap((x) => links(x, kind));
 };
+
+const ASSET_FIELDS = [{ id: 'title', type: 'Symbol' }, { id: 'description', type: 'Text' }, { id: 'file', type: 'File' }];
 
 export interface FakeOptions {
   entries: EntryData[];
   contentTypes: Json[];
+  assets?: Json[];
+  /** Refuse more requests than this in one second, as Contentful does. */
+  perSecond?: number;
   tags?: Json[];
   editorInterfaces?: Json[];
   locales?: { default: string; names: Record<string, string> };
@@ -31,7 +72,12 @@ export interface FakeOptions {
 
 export class FakeContentful {
   entries = new Map<string, EntryData>();
+  assets = new Map<string, EntryData>();
   contentTypes = new Map<string, Json>();
+  /** Turn off to answer page by page only, without cursors. */
+  cursors = true;
+  refused = 0;
+  private recent: number[] = [];
   mayPublish = true;
   /** Entry ids this person can't edit. */
   locked = new Set<string>();
@@ -48,6 +94,7 @@ export class FakeContentful {
 
   constructor(private readonly o: FakeOptions) {
     for (const e of o.entries) this.entries.set(e.sys.id, clone(e));
+    for (const a of o.assets ?? []) this.assets.set(a.sys.id, clone(a) as EntryData);
     for (const t of o.contentTypes) this.contentTypes.set(t.sys.id, clone(t));
     this.parameters = o.parameters ?? null;
     this.installed = Boolean(o.parameters);
@@ -56,22 +103,58 @@ export class FakeContentful {
   private async call<T>(name: string, work: () => T): Promise<T> {
     this.calls.push(name);
     await wait(this.o.delay ?? 0);
-    return clone(work());
+    if (this.o.perSecond) {
+      const now = Date.now();
+      this.recent = this.recent.filter((t) => t > now - 1000);
+      if (this.recent.length >= this.o.perSecond) {
+        this.refused++;
+        throw fail(429, 'RateLimitExceeded');
+      }
+      this.recent.push(now);
+    }
+    const answer = work();
+    if (/getMany/.test(name) && JSON.stringify(answer).length > MAX_ANSWER) throw fail(400, 'BadRequest', `Response size too big. Maximum allowed response size: ${MAX_ANSWER}B.`);
+    return clone(answer);
   }
 
   private list(items: Json[], q: Json = {}) {
     const skip = q.skip ?? 0;
     const limit = q.limit ?? 100;
+    if (limit > 1000 || skip < 0) throw fail(400, 'InvalidQuery');
     return { items: items.slice(skip, skip + limit), total: items.length, skip, limit, sys: { type: 'Array' } };
   }
 
-  private query(q: Json) {
+  private query(all: Map<string, EntryData>, q: Json): Json {
+    if (q.pageNext) {
+      // A cursor remembers the query it came from. Only the page size may change.
+      if (Object.keys(q).some((k) => !['cursor', 'pageNext', 'limit'].includes(k))) throw fail(400, 'InvalidQuery', 'The cursor already holds the query.');
+      const { at, ...rest } = JSON.parse(atob(q.pageNext));
+      return this.pageAt(all, { ...rest, limit: q.limit ?? rest.limit }, at);
+    }
+    for (const k of Object.keys(q)) if (!QUERY_KEYS.includes(k) && !/^(sys|fields)\./.test(k)) throw fail(400, 'InvalidQuery', k);
+    if (Object.keys(q).some((k) => k.startsWith('fields.')) && !q.content_type) throw fail(400, 'InvalidQuery', 'A field needs its content type.');
+    if (q.cursor && this.cursors) {
+      if (q.skip) throw fail(400, 'InvalidQuery', 'skip and cursor');
+      const { cursor: _, ...rest } = q;
+      return this.pageAt(all, rest, 0);
+    }
+    return this.page(all, q);
+  }
+
+  private pageAt(all: Map<string, EntryData>, q: Json, at: number): Json {
+    const { items, total, limit } = this.page(all, { ...q, skip: at });
+    const next = at + items.length;
+    return { items, limit, sys: { type: 'Array' }, pages: next < total ? { next: `/entries?cursor=true&pageNext=${encodeURIComponent(btoa(JSON.stringify({ ...q, at: next })))}` } : {} };
+  }
+
+  private page(all: Map<string, EntryData>, q: Json) {
     const field = (e: Json, id: string) => Object.values(e.fields[id] ?? {})[0] as any;
-    let out = [...this.entries.values()] as Json[];
+    let out = [...all.values()] as Json[];
     if (q.content_type) out = out.filter((e) => e.sys.contentType.sys.id === q.content_type);
     for (const [key, v] of Object.entries(q)) {
       const m = /^(sys|fields)\.(.+?)(?:\[(\w+)\])?$/.exec(key);
       if (key === 'links_to_entry') out = out.filter((e) => links(e.fields).includes(v));
+      if (key === 'links_to_asset') out = out.filter((e) => links(e.fields, 'Asset').includes(v));
       if (!m) continue;
       const [, area, path, op] = m;
       const read = (e: Json) => (area === 'fields' ? field(e, path) : path.split('.').reduce((x: any, k) => x?.[k], e.sys));
@@ -89,8 +172,44 @@ export class FakeContentful {
     return this.list(out, q);
   }
 
-  private current(id: string, version?: number): EntryData {
-    const e = this.entries.get(id);
+  /** Refuses what Contentful refuses on save, so a mistake in the app can't hide. */
+  private check(typeFields: Json[], fields: Json) {
+    const known = Object.keys(this.o.locales?.names ?? { 'en-US': '' });
+    for (const [id, values] of Object.entries(fields)) {
+      const f = typeFields.find((x) => x.id === id);
+      if (!f) throw invalid('unknown', ['fields', id]);
+      for (const [locale, v] of Object.entries(values as Json)) {
+        if (!known.includes(locale)) throw invalid('unknown', ['fields', id, locale]);
+        const wrong = wrongKind(f, v);
+        if (wrong) throw invalid(wrong, ['fields', id, locale]);
+      }
+    }
+  }
+
+  private save(e: EntryData, body: EntryData, typeFields: Json[]) {
+    if (this.locked.has(e.sys.id)) throw fail(403, 'AccessDenied');
+    this.check(typeFields, body.fields);
+    e.fields = clone(body.fields);
+    if (body.metadata) e.metadata = clone(body.metadata);
+    e.sys.version++;
+    return e;
+  }
+
+  private release(e: EntryData, typeFields: Json[]) {
+    if (!this.mayPublish) throw fail(403, 'AccessDenied');
+    const main = this.o.locales?.default ?? 'en-US';
+    for (const f of typeFields) {
+      for (const l of new Set([main, ...Object.keys(e.fields[f.id] ?? {})])) {
+        const broken = brokenRule({ ...f, required: f.required && l === main }, e.fields[f.id], l);
+        if (broken) throw invalid(broken, ['fields', f.id, l]);
+      }
+    }
+    e.sys.publishedVersion = e.sys.version++;
+    return e;
+  }
+
+  private current(id: string, version?: number, all = this.entries): EntryData {
+    const e = all.get(id);
     if (!e) throw fail(404, 'NotFound');
     if (version !== undefined && version !== e.sys.version) throw fail(409, 'VersionMismatch');
     return e;
@@ -98,32 +217,33 @@ export class FakeContentful {
 
   readonly cma = {
     entry: {
-      getMany: ({ query }: Json) => this.call('entry.getMany', () => this.query(query)),
+      getMany: ({ query }: Json) => this.call('entry.getMany', () => this.query(this.entries, query)),
       get: ({ entryId }: Json) => this.call('entry.get', () => this.current(entryId)),
       update: ({ entryId }: Json, body: EntryData) =>
         this.call('entry.update', () => {
           const e = this.current(entryId, body.sys.version);
-          if (this.locked.has(entryId)) throw fail(403, 'AccessDenied');
-          Object.assign(e, clone({ fields: body.fields, metadata: body.metadata }));
-          e.sys.version++;
-          return e;
+          return this.save(e, body, this.contentTypes.get(e.sys.contentType.sys.id)!.fields);
         }),
       publish: ({ entryId }: Json, body: EntryData) =>
         this.call('entry.publish', () => {
-          if (!this.mayPublish) throw fail(403, 'AccessDenied');
           const e = this.current(entryId, body.sys.version);
-          e.sys.publishedVersion = e.sys.version++;
-          return e;
+          return this.release(e, this.contentTypes.get(e.sys.contentType.sys.id)!.fields);
         }),
       createWithId: ({ entryId, contentTypeId }: Json, body: Json) =>
         this.call('entry.create', () => {
           if (this.refuseRecords) throw fail(403, 'AccessDenied');
           if (!this.contentTypes.has(contentTypeId)) throw fail(404, 'NotFound');
+          this.check(this.contentTypes.get(contentTypeId)!.fields, body.fields);
           const e = { ...clone(body), sys: { id: entryId, version: 1, createdAt: new Date().toISOString(), contentType: { sys: { id: contentTypeId } } } } as unknown as EntryData;
           this.entries.set(entryId, e);
           return e;
         }),
       delete: ({ entryId }: Json) => this.call('entry.delete', () => (this.current(entryId), this.entries.delete(entryId))),
+    },
+    asset: {
+      getMany: ({ query }: Json) => this.call('asset.getMany', () => this.query(this.assets, query)),
+      update: ({ assetId }: Json, body: EntryData) => this.call('asset.update', () => this.save(this.current(assetId, body.sys.version, this.assets), body, ASSET_FIELDS)),
+      publish: ({ assetId }: Json, body: EntryData) => this.call('asset.publish', () => this.release(this.current(assetId, body.sys.version, this.assets), ASSET_FIELDS)),
     },
     contentType: {
       getMany: ({ query }: Json) => this.call('contentType.getMany', () => this.list([...this.contentTypes.values()], query)),
@@ -184,6 +304,7 @@ export class FakeContentful {
       },
       navigator: {
         openEntry: async (id: string) => void this.opened.push(id),
+        openAsset: async (id: string) => void this.opened.push(`asset ${id}`),
         openAppConfig: async () => void this.opened.push('config'),
         openCurrentAppPage: async (o: unknown) => void this.opened.push(o),
       },

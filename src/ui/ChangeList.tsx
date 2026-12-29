@@ -2,7 +2,7 @@ import { Badge, Button, Checkbox, Heading, Pagination, Text, TextLink } from '@c
 import { useMemo, useState } from 'react';
 import type { Change, DiffPart, EntryPlan, EntryStatus } from '../engine';
 import { diffWords, fieldKey, ruleById, TAGS_LOCALE } from '../engine';
-import { plural, useServices } from './services';
+import { openItem, plural, useServices } from './services';
 
 const PER_PAGE = 25;
 const STATUS: Record<EntryStatus, { label: string; variant: 'positive' | 'primary' | 'warning' }> = {
@@ -72,7 +72,7 @@ function EntryCard({ plan, isPicked, problems, onPick }: Omit<Props, 'plans' | '
         </Checkbox>
         <Text fontColor="gray600">{plan.contentTypeName}</Text>
         <Badge variant={status.variant}>{status.label}</Badge>
-        <TextLink as="button" onClick={() => void sdk.navigator.openEntry(plan.entryId, { slideIn: true })}>
+        <TextLink as="button" onClick={() => openItem(sdk, plan.entryId)}>
           Open entry
         </TextLink>
       </header>

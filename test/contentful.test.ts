@@ -54,7 +54,7 @@ describe('reading a space', () => {
     const { fake, space } = open();
     await ensureRunType(fake.cma as never);
     const types = await space.contentTypes();
-    expect(types.map((t) => t.id)).toEqual(['post', 'page', 'product']);
+    expect(types.map((t) => t.id)).toEqual(['post', 'page', 'product', '@media']);
     expect(types.find((t) => t.id === 'page')!.slugFields).toEqual(['slug']);
   });
   it('uses smaller pages when entries are long, and still reads each one once', async () => {

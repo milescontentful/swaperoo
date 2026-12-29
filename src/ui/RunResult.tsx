@@ -3,10 +3,11 @@ import { useEffect, useState } from 'react';
 import type { Place } from '../contentful/history';
 import type { OutcomeStatus, Run } from '../engine';
 import { canUndo, publishableIds, publishRun, undoRun } from '../engine';
+import { plainId } from '../contentful/space';
 import type { Confirm } from './ConfirmDialog';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ProgressPanel, useWork } from './work';
-import { plural, useServices } from './services';
+import { openItem, plural, useServices } from './services';
 
 const LABELS: Record<OutcomeStatus, string> = {
   waiting: 'Not reached',
@@ -131,7 +132,7 @@ export function RunResult({ run: first, onChange }: { run: Run; onChange?: (run:
           return (
             <li key={e.id}>
               <div>
-                <TextLink as="button" onClick={() => void sdk.navigator.openEntry(e.id, { slideIn: true })}>{e.title}</TextLink>
+                <TextLink as="button" onClick={() => openItem(sdk, e.id)}>{e.title}</TextLink>
                 <Text as="div" fontColor="gray600" fontSize="fontSizeS">
                   {e.contentTypeName}, {plural(e.changes, 'change')}
                   {reason ? `. ${reason}` : ''}
@@ -162,7 +163,7 @@ export const csvCell = (v: string | number) => {
 export function reportCsv(run: Run): string {
   const rows = run.entries.map((e) => {
     const o = run.outcomes[e.id];
-    return [e.title, e.contentTypeName, e.id, e.changes, LABELS[o?.status ?? 'waiting'], o?.reason ?? ''];
+    return [e.title, e.contentTypeName, plainId(e.id), e.changes, LABELS[o?.status ?? 'waiting'], o?.reason ?? ''];
   });
   return [['Entry', 'Content type', 'Entry ID', 'Changes', 'Result', 'Note'], ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n');
 }

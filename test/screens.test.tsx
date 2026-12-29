@@ -148,6 +148,20 @@ describe('past runs and the entry panel', () => {
     await heading('This run was undone');
     expect(title(fake, 'a1')).toBe('Starter Plan');
   });
+  it('fills in the form from an earlier run, and waits to be started', async () => {
+    const fake = await makeRun();
+    render(<App sdk={fake.sdk('page')} />);
+    await user.click(await screen.findByRole('tab', { name: 'Past runs' }, wait));
+    fake.calls.length = 0;
+    await press(/^Use “Starter Plan”.* again$/);
+    expect(((await screen.findByLabelText(/^Find/, {}, wait)) as HTMLInputElement).value).toBe('Starter Plan');
+    expect((screen.getByLabelText('Replace with') as HTMLInputElement).value).toBe('Everyday Plan');
+    expect(fake.calls).toEqual([]);
+    fake.editElsewhere('b2', 'title', 'A new Starter Plan page');
+    await press('Find matches');
+    // Page addresses, a half-bold phrase and a locked entry were left out last time, and the new title is found.
+    await heading(/^5 matches/);
+  });
   it('undoes the last change to one entry from its panel', async () => {
     const fake = await makeRun();
     render(<App sdk={fake.sdk('entry-sidebar', { entryId: 'a1' })} />);

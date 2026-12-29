@@ -1,6 +1,7 @@
 import type { Change, EntryData, EntryPlan } from './types';
 import { isCleanLive } from './types';
-import type { FieldChange } from './plan';
+import type { FieldChange, Scope } from './plan';
+import type { TextQuery } from './text';
 import { fieldChanges } from './plan';
 import { readField, sameValue, writeField } from './values';
 
@@ -46,6 +47,13 @@ export interface RunEntry {
 /** The before and after of each entry. Written once, before anything is changed. */
 export type RunChanges = Record<string, FieldChange[]>;
 
+/** The choices behind a run, kept so that it can be used again. */
+export interface RunSetup {
+  /** Only for search and replace. Clean-ups are named by the run's `ruleIds`. */
+  query?: TextQuery;
+  scope: Scope;
+}
+
 export interface RunSummary {
   id: string;
   kind: 'replace' | 'clean';
@@ -56,6 +64,8 @@ export interface RunSummary {
   ruleIds: string[];
   entryCount: number;
   changeCount: number;
+  /** Missing from runs made before version 0.2. */
+  setup?: RunSetup;
 }
 
 export interface Run extends RunSummary {
@@ -91,7 +101,7 @@ const EDITED_SINCE_RUN = 'This was edited again after the run, so the newer text
 export function prepareRun(
   plans: EntryPlan[],
   picked: (c: Change) => boolean,
-  info: { id: string; kind: Run['kind']; title: string; ruleIds: string[]; now: Date },
+  info: { id: string; kind: Run['kind']; title: string; ruleIds: string[]; now: Date; setup?: RunSetup },
 ): { run: Run; changes: RunChanges; versions: Record<string, number> } {
   const changes: RunChanges = {};
   const entries: RunEntry[] = [];
@@ -119,6 +129,7 @@ export function prepareRun(
       kind: info.kind,
       title: info.title,
       ruleIds: info.ruleIds,
+      setup: info.setup,
       startedAt: info.now.toISOString(),
       state: 'running',
       entryCount: entries.length,

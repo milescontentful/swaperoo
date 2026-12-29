@@ -1,19 +1,23 @@
-import { Button, Checkbox, FormControl, TextInput } from '@contentful/f36-components';
+import { Button, Checkbox, FormControl, Note, TextInput } from '@contentful/f36-components';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
-import type { Scope } from '../engine';
+import type { RunSummary, Scope } from '../engine';
 import { searchEntry } from '../engine';
-import { ScopeFields } from './ScopeFields';
+import { DROPPED, refitScope, ScopeFields } from './ScopeFields';
 import { useServices } from './services';
 import type { Job } from './Workflow';
 import { Workflow } from './Workflow';
 
-export function SearchTab({ initialFind, onBusy }: { initialFind: string; onBusy: (b: boolean) => void }) {
+export function SearchTab({ initialFind, again, onBusy }: { initialFind: string; again?: RunSummary; onBusy: (b: boolean) => void }) {
   const { sdk, types, settings } = useServices();
-  const [find, setFind] = useState(initialFind);
-  const [replace, setReplace] = useState('');
-  const [options, setOptions] = useState({ wholeWord: true, matchCase: false, keepCase: true });
-  const [scope, setScope] = useState<Scope>({});
+  const [start] = useState(() => {
+    const { find, replace, ...options } = again?.setup?.query ?? { find: initialFind, replace: '', wholeWord: true, matchCase: false, keepCase: true };
+    return { find, replace, options, ...refitScope(again?.setup?.scope ?? {}, types, settings.excludedFields, sdk.locales.available) };
+  });
+  const [find, setFind] = useState(start.find);
+  const [replace, setReplace] = useState(start.replace);
+  const [options, setOptions] = useState(start.options);
+  const [scope, setScope] = useState<Scope>(start.scope);
   const [job, setJob] = useState<Job | null>(null);
 
   const isSame = Boolean(find.trim()) && find === replace;
@@ -26,6 +30,7 @@ export function SearchTab({ initialFind, onBusy }: { initialFind: string; onBusy
       kind: 'replace',
       title: replace ? `“${find}” to “${replace}”` : `Remove “${find}”`,
       ruleIds: [],
+      setup: { query, scope },
       contentTypes: scope.contentTypes?.length ? scope.contentTypes : types.map((t) => t.id),
       note: replace ? undefined : '“Replace with” is empty, so the ticked words will be removed.',
       find: (entry, type) =>
@@ -53,6 +58,7 @@ export function SearchTab({ initialFind, onBusy }: { initialFind: string; onBusy
           <Checkbox isChecked={options.matchCase} onChange={() => toggle('matchCase')}>Match capitals exactly</Checkbox>
           <Checkbox isChecked={options.keepCase} onChange={() => toggle('keepCase')}>Copy the original’s capitals</Checkbox>
         </div>
+        {start.dropped && <Note variant="warning" className="sw-gap">{DROPPED}</Note>}
         <ScopeFields scope={scope} onChange={setScope} />
         <Button type="submit" variant="primary" isDisabled={!find.trim() || isSame}>Find matches</Button>
       </form>

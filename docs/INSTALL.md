@@ -1,0 +1,87 @@
+# Installing Swaperoo
+
+Use a test space or a sandbox environment first. This version has not run in a real Contentful space yet.
+
+## Before you start
+
+- Node.js 22.22.2 or newer. Check with `node -v`.
+- An Owner, Admin or Developer role in your Contentful **organization**, to register the app.
+- An Admin or Developer role in the **space**, to install it.
+
+## 1. Get the code ready
+
+```bash
+git clone https://github.com/milescontentful/swaperoo.git
+cd swaperoo
+npm install
+npm test
+npm run build
+```
+
+## 2. Register the app
+
+```bash
+npm run create-app-definition
+```
+
+Answer the questions like this:
+
+| Question | Answer |
+| --- | --- |
+| App name | `Swaperoo` |
+| Select where your app can be rendered | **App configuration screen**, **Entry sidebar** and **Page**. Press space to select each one, then Enter. |
+| Would you like your page location to render in the main navigation? | `Yes` |
+| Provide a name for the link | `Swaperoo` |
+| Provide a path | `/` |
+| Contentful CMA endpoint URL | Press Enter. For EU data residency, type `api.eu.contentful.com`. |
+| Would you like to specify App Parameter schemas? | `No` |
+
+A browser window then opens so that you can sign in and copy an access token. Paste it into the terminal and choose your organization. The token is saved in a file called `.env`, which git ignores. Don't share that file.
+
+## 3. Upload it
+
+```bash
+npm run upload
+```
+
+Choose your organization and Swaperoo, and say yes to activating it. Contentful now hosts the app.
+
+## 4. Install it in a space
+
+```bash
+npm run install-app
+```
+
+Choose the space and environment. The settings screen opens, and its choices are ready to use as they are. Press **Install** at the top.
+
+By default this adds a content type called **Swaperoo run**, which holds the undo records. To add nothing to the space, set **Keep them in** to **Each person's browser** before you press Install.
+
+## 5. Check the roles
+
+People use Swaperoo with their own Contentful role, so nobody can change more than they could by hand. For shared undo records, a role also needs to read, create, edit and delete entries of **Swaperoo run**. Without that, the app still works, and that person's undo records stay in their own browser.
+
+## Things to try first
+
+1. Search for a phrase you know is in the space and compare the number of matches with what you expect.
+2. Save a small change, check the entry, then undo it.
+3. Edit an entry in another tab between the preview and the save. It should be left alone.
+4. Publish one entry that other entries use, and read the list in the dialog.
+5. Sign in as someone who can't publish. There should be no publish button.
+
+## Working on the code
+
+`npm start` serves the app at http://localhost:3000. Contentful only loads it from there if the app definition points to that address, which is how step 2 leaves it. After an upload, open the app definition in Contentful and turn off hosting by Contentful to go back.
+
+## If something goes wrong
+
+| What you see | What to do |
+| --- | --- |
+| `npm install` warns about the engine, or the build fails right away | Update Node.js to 22.22.2 or newer. |
+| `Port 3000 is already in use` | Stop the other program. The app definition expects this exact port. |
+| The app stays blank while using `npm start` | Chrome may ask to let the site reach devices on your local network. Allow it, or use the upload in step 3, which avoids this. |
+| “This app only works inside Contentful” | You opened the address directly. Open Swaperoo from the Apps menu of the space. |
+| Swaperoo isn't in the Apps menu | The Page location is missing. Add it in the app definition, with a navigation link. |
+| “The Swaperoo run content type couldn't be added” | Your role can't create content types, or the space is at its limit. Choose the browser option for undo records. |
+| Some matches are missing | Fields that are hidden or read-only for editors, JSON fields and protected fields are never searched. Try turning off “Whole words only”. |
+
+Please add anything else to [the working log](WORKLOG.md).

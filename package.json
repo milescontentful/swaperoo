@@ -1,0 +1,43 @@
+{
+  "name": "swaperoo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Search and replace, and content clean-up, across a whole Contentful space.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.22.2"
+  },
+  "scripts": {
+    "start": "vite",
+    "demo": "vite --mode demo --port 3001",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "create-app-definition": "contentful-app-scripts create-app-definition",
+    "install-app": "contentful-app-scripts install",
+    "upload": "contentful-app-scripts upload --bundle-dir ./build",
+    "upload-ci": "contentful-app-scripts upload --ci --bundle-dir ./build --organization-id ${CONTENTFUL_ORG_ID} --definition-id ${CONTENTFUL_APP_DEF_ID} --token ${CONTENTFUL_ACCESS_TOKEN}"
+  },
+  "dependencies": {
+    "@contentful/app-sdk": "^5.2.0",
+    "@contentful/f36-components": "^6.37.2",
+    "@contentful/f36-icons": "^6.37.2",
+    "@contentful/f36-tokens": "^6.3.1",
+    "contentful-management": "^12.21.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@contentful/app-scripts": "^4.1.16",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "jsdom": "^31.3.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

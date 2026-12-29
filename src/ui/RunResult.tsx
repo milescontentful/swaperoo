@@ -1,0 +1,178 @@
+import { Badge, Button, Heading, Note, Paragraph, Subheading, Text, TextLink } from '@contentful/f36-components';
+import { useEffect, useState } from 'react';
+import type { Place } from '../contentful/history';
+import type { OutcomeStatus, Run } from '../engine';
+import { canUndo, publishableIds, publishRun, undoRun } from '../engine';
+import type { Confirm } from './ConfirmDialog';
+import { ConfirmDialog } from './ConfirmDialog';
+import { ProgressPanel, useWork } from './work';
+import { plural, useServices } from './services';
+
+const LABELS: Record<OutcomeStatus, string> = {
+  waiting: 'Not reached',
+  saved: 'Saved, not published',
+  published: 'Published',
+  skipped: 'Left alone',
+  failed: 'Failed',
+  undone: 'Undone',
+  kept: 'Newer edit kept',
+};
+const VARIANTS: Record<OutcomeStatus, 'positive' | 'secondary' | 'warning' | 'negative' | 'primary'> = {
+  waiting: 'secondary',
+  saved: 'primary',
+  published: 'positive',
+  skipped: 'warning',
+  failed: 'negative',
+  undone: 'secondary',
+  kept: 'warning',
+};
+const SHOWN = 50;
+
+export function RunResult({ run: first, onChange }: { run: Run; onChange?: (run: Run) => void }) {
+  const { sdk, controls, settings, history } = useServices();
+  const [run, setRun] = useState(first);
+  const [place, setPlace] = useState<Place>('space');
+  const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const [shown, setShown] = useState(SHOWN);
+  const work = useWork();
+
+  useEffect(() => {
+    void history.placeOf(run.id).then(setPlace);
+  }, [history, run.id]);
+
+  const statusOf = (id: string): OutcomeStatus => run.outcomes[id]?.status ?? 'waiting';
+  const count = (...s: OutcomeStatus[]) => run.entries.filter((e) => s.includes(statusOf(e.id))).length;
+  const undone = run.state === 'undone';
+  const changed = count('saved', 'published');
+  const left = count('skipped', 'failed', 'waiting', 'kept');
+  const ready = settings.allowPublish ? publishableIds(run) : [];
+
+  const finish = (next: Run) => {
+    setRun({ ...next });
+    onChange?.(next);
+  };
+  const undo = (ids?: string[]) =>
+    work.start(ids ? 'Undoing one entry' : 'Undoing the run', async (progress, shouldStop) => {
+      finish(await undoRun(structuredClone(run), { ...controls, onProgress: progress, shouldStop }, ids));
+    });
+  const publish = () => {
+    setConfirm(null);
+    void work.start('Publishing', async (progress, shouldStop) => {
+      finish(await publishRun(structuredClone(run), { ...controls, onProgress: progress, shouldStop }));
+    });
+  };
+
+  if (work.busy) return <ProgressPanel work={work} />;
+
+  const heading = undone
+    ? 'This run was undone'
+    : run.state === 'stopped'
+      ? 'This run was stopped partway'
+      : run.state === 'running'
+        ? 'This run was cut off before it finished'
+        : `Done. ${plural(changed, 'entry', 'entries')} changed`;
+
+  return (
+    <section>
+      <Heading as="h2" marginBottom="spacing2Xs">{heading}</Heading>
+      <Text fontColor="gray600">
+        {run.title}, {new Date(run.startedAt).toLocaleString()}
+      </Text>
+      {work.error && <Note variant="negative" className="sw-gap" title="That didn’t work">{work.error}</Note>}
+      <div className="sw-numbers">
+        <div><b>{count('published')}</b>published</div>
+        <div><b>{count('saved')}</b>saved, not published</div>
+        <div><b>{undone ? count('undone') : left}</b>{undone ? 'put back' : 'left alone or failed'}</div>
+      </div>
+      {run.state === 'running' && (
+        <Note variant="warning" className="sw-gap">
+          The page was probably closed while this was running, so the list below may be out of date. Undo is still safe: it
+          checks each entry and only puts back what this run changed.
+        </Note>
+      )}
+      {ready.length > 0 && (
+        <Paragraph>
+          {undone
+            ? `The old words are back in Contentful. ${plural(ready.length, 'live entry still needs', 'live entries still need')} publishing to finish the undo.`
+            : `${plural(ready.length, 'live entry is', 'live entries are')} saved with the new words, but your website still shows the old ones.`}
+        </Paragraph>
+      )}
+      {!undone && place !== 'space' && (
+        <Note className="sw-gap">
+          {place === 'browser'
+            ? 'The undo record for this run is kept in this browser only. To undo it, come back on this computer.'
+            : 'This browser blocks storage, so undo only works until you close this page.'}
+        </Note>
+      )}
+      <div className="sw-actions sw-gap">
+        {ready.length > 0 && (
+          <Button
+            variant="primary"
+            onClick={() =>
+              setConfirm({
+                title: `Publish ${plural(ready.length, 'entry', 'entries')} now?`,
+                action: `Publish ${plural(ready.length, 'entry', 'entries')}`,
+                lines: ['They go live on your website right away. Any entry you aren’t allowed to publish stays saved.'],
+                publishIds: ready,
+              })
+            }
+          >
+            Publish {plural(ready.length, 'entry', 'entries')}
+          </Button>
+        )}
+        {canUndo(run) && <Button onClick={() => void undo()}>Undo this run</Button>}
+        <Button variant="transparent" onClick={() => downloadReport(run)}>Download report</Button>
+      </div>
+      <Subheading marginBottom="none">Entries</Subheading>
+      <ul className="sw-rows">
+        {run.entries.slice(0, shown).map((e) => {
+          const status = statusOf(e.id);
+          const reason = run.outcomes[e.id]?.reason;
+          return (
+            <li key={e.id}>
+              <div>
+                <TextLink as="button" onClick={() => void sdk.navigator.openEntry(e.id, { slideIn: true })}>{e.title}</TextLink>
+                <Text as="div" fontColor="gray600" fontSize="fontSizeS">
+                  {e.contentTypeName}, {plural(e.changes, 'change')}
+                  {reason ? `. ${reason}` : ''}
+                </Text>
+              </div>
+              <Badge variant={VARIANTS[status]}>{LABELS[status]}</Badge>
+              {(status === 'saved' || status === 'published') && (
+                <Button size="small" aria-label={`Undo ${e.title}`} onClick={() => void undo([e.id])}>Undo</Button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {run.entries.length > shown && (
+        <Button size="small" onClick={() => setShown(shown + SHOWN)}>Show more</Button>
+      )}
+      {confirm && <ConfirmDialog confirm={confirm} onCancel={() => setConfirm(null)} onConfirm={publish} />}
+    </section>
+  );
+}
+
+/** A leading =, +, - or @ would run as a formula in a spreadsheet, so it is made plain text. */
+export const csvCell = (v: string | number) => {
+  const s = String(v);
+  return `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
+};
+
+export function reportCsv(run: Run): string {
+  const rows = run.entries.map((e) => {
+    const o = run.outcomes[e.id];
+    return [e.title, e.contentTypeName, e.id, e.changes, LABELS[o?.status ?? 'waiting'], o?.reason ?? ''];
+  });
+  return [['Entry', 'Content type', 'Entry ID', 'Changes', 'Result', 'Note'], ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n');
+}
+
+function downloadReport(run: Run) {
+  // The mark at the start tells Excel the file is UTF-8.
+  const url = URL.createObjectURL(new Blob(['\ufeff', reportCsv(run)], { type: 'text/csv' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `swaperoo-${run.startedAt.slice(0, 10)}-${run.id}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

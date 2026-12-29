@@ -1,0 +1,213 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { RUN_TYPE_ID } from '../src/contentful/space';
+import { ensureRunType } from '../src/contentful/history';
+import type { FakeContentful } from '../src/demo/fakeContentful';
+import { sampleSpace } from '../src/demo/sample';
+import { App } from '../src/ui/App';
+
+vi.mock('../src/contentful/queue', async (load) => {
+  const { RequestQueue } = await load<typeof import('../src/contentful/queue')>();
+  return { RequestQueue: class extends RequestQueue { constructor() { super(0, 1); } } };
+});
+
+afterEach(cleanup);
+const user = userEvent.setup({ delay: null });
+const wait = { timeout: 5000 };
+const button = (name: string | RegExp) => screen.findByRole('button', { name }, wait);
+const heading = (name: string | RegExp) => screen.findByRole('heading', { name }, wait);
+const press = async (name: string | RegExp) => user.click(await button(name));
+const inDialog = async (name: RegExp) => {
+  const b = await within(await screen.findByRole('dialog', {}, wait)).findByRole('button', { name }, wait);
+  await vi.waitFor(() => expect((b as HTMLButtonElement).disabled).toBe(false), wait);
+  return b;
+};
+
+async function open(change: (f: FakeContentful) => void = () => undefined, location = 'page', extra = {}) {
+  const fake = sampleSpace(0);
+  await ensureRunType(fake.cma as never);
+  change(fake);
+  render(<App sdk={fake.sdk(location, extra)} />);
+  return fake;
+}
+const search = async (find: string, replace: string) => {
+  await user.type(await screen.findByLabelText(/^Find/, {}, wait), find);
+  await user.type(screen.getByLabelText('Replace with'), replace);
+  await press('Find matches');
+};
+const title = (f: FakeContentful, id: string) => f.entries.get(id)!.fields.title['en-US'];
+const records = (f: FakeContentful) => [...f.entries.values()].filter((e) => e.sys.contentType.sys.id === RUN_TYPE_ID);
+
+describe('search and replace', () => {
+  it('saves without publishing, then undoes the run', async () => {
+    const fake = await open();
+    await search('Starter Plan', 'Everyday Plan');
+    await heading('17 matches in 8 entries');
+    await press(/^Save 13 changes/);
+    await user.click(await inDialog(/^Save 13/));
+    await heading(/^Done. 7 entries changed/);
+    expect(title(fake, 'a1')).toBe('Everyday Plan');
+    expect(fake.entries.get('a1')!.fields.slug['en-US']).toBe('starter-plan');
+    expect(fake.calls).not.toContain('entry.publish');
+    expect(records(fake)).toHaveLength(2);
+    await press('Undo this run');
+    await heading('This run was undone');
+    expect(title(fake, 'a1')).toBe('Starter Plan');
+  });
+
+  it('names the entries that use the ones going live before publishing', async () => {
+    const fake = await open();
+    await search('Starter Plan', 'Everyday Plan');
+    await press('Save and publish');
+    const go = await inDialog(/^Publish 5 entries/);
+    expect(screen.getByRole('dialog').textContent).toContain('3 other entries use them');
+    expect(fake.calls).not.toContain('entry.update');
+    await user.click(go);
+    await heading(/^Done/);
+    expect(fake.calls.filter((c) => c === 'entry.publish')).toHaveLength(5);
+    expect(fake.entries.get('a3')!.sys.publishedVersion).toBe(5);
+  });
+
+  it('hides publishing from people whose role does not allow it', async () => {
+    await open((f) => (f.mayPublish = false));
+    await search('Starter Plan', 'Everyday Plan');
+    await button(/^Save 13/);
+    expect(screen.queryByRole('button', { name: 'Save and publish' })).toBeNull();
+  });
+
+  it('leaves an entry alone when a colleague edits it during the review', async () => {
+    const fake = await open();
+    await search('Starter Plan', 'Everyday Plan');
+    await button(/^Save 13/);
+    fake.editElsewhere('a1', 'title', 'Edited by a colleague');
+    await press(/^Save 13/);
+    await user.click(await inDialog(/^Save 13/));
+    await heading(/^Done. 6 entries/);
+    expect(title(fake, 'a1')).toBe('Edited by a colleague');
+    expect(screen.getByText(/edited this entry after you previewed it/)).toBeTruthy();
+  });
+
+  it('still offers undo when the role cannot save records in the space', async () => {
+    const fake = await open((f) => (f.refuseRecords = true));
+    await search('Starter Plan', 'Everyday Plan');
+    await press(/^Save 13/);
+    await user.click(await inDialog(/^Save 13/));
+    await screen.findByText(/undo only works until you close this page/, {}, wait);
+    await press('Undo this run');
+    await heading('This run was undone');
+    expect(title(fake, 'a1')).toBe('Starter Plan');
+  });
+
+  it('starts with the words passed on by the entry panel', async () => {
+    await open(undefined, 'page', { path: '/?find=Family%20Plan' });
+    expect(((await screen.findByLabelText(/^Find/, {}, wait)) as HTMLInputElement).value).toBe('Family Plan');
+  });
+});
+
+describe('clean up', () => {
+  const cleanTab = async () => user.click(await screen.findByRole('tab', { name: 'Clean up' }, wait));
+  it('previews first, and can save straight away after that', async () => {
+    const fake = await open();
+    await cleanTab();
+    await button('Preview changes');
+    expect(screen.queryByRole('button', { name: 'Save without a preview' })).toBeNull();
+    await press('Preview changes');
+    await press(/^Save \d+ change/);
+    await user.click(await inDialog(/^Save/));
+    await heading(/^Done/);
+    expect(title(fake, 'a6')).toBe('Lark Box knife set');
+    expect(fake.entries.get('a6')!.fields.stock['en-US']).toBe('In stock');
+
+    fake.editElsewhere('b2', 'title', 'Family  Plan ');
+    await press('Start again');
+    await press('Save without a preview');
+    await heading(/^Done. 1 entry changed/);
+    expect(title(fake, 'b2')).toBe('Family Plan');
+    expect(fake.calls).not.toContain('entry.publish');
+  });
+});
+
+describe('past runs and the entry panel', () => {
+  const makeRun = async () => {
+    const fake = await open();
+    await search('Starter Plan', 'Everyday Plan');
+    await press(/^Save 13/);
+    await user.click(await inDialog(/^Save 13/));
+    await heading(/^Done/);
+    cleanup();
+    return fake;
+  };
+  it('undoes a run from the list after the page was closed', async () => {
+    const fake = await makeRun();
+    render(<App sdk={fake.sdk('page')} />);
+    await user.click(await screen.findByRole('tab', { name: 'Past runs' }, wait));
+    await press(/^Open “Starter Plan”/);
+    await press('Undo this run');
+    await heading('This run was undone');
+    expect(title(fake, 'a1')).toBe('Starter Plan');
+  });
+  it('undoes the last change to one entry from its panel', async () => {
+    const fake = await makeRun();
+    render(<App sdk={fake.sdk('entry-sidebar', { entryId: 'a1' })} />);
+    await press('Undo it in this entry');
+    await screen.findByText(/The old words are back/, {}, wait);
+    expect(title(fake, 'a1')).toBe('Starter Plan');
+    expect(title(fake, 'a5')).toBe('Can I pause my everyday plan?');
+  });
+  it('opens the full page with the words typed in the panel', async () => {
+    const fake = await open(undefined, 'entry-sidebar', { entryId: 'a1' });
+    await user.type(await screen.findByLabelText('Find in every entry', {}, wait), 'starter plan');
+    expect(screen.getByText('Found 6 times in this entry.')).toBeTruthy();
+    await press('Open search and replace');
+    expect(fake.opened).toEqual([{ path: '/?find=starter%20plan' }]);
+  });
+});
+
+describe('settings', () => {
+  const install = async (change?: (f: FakeContentful) => void) => {
+    const fake = sampleSpace(0);
+    fake.parameters = null;
+    fake.installed = false;
+    change?.(fake);
+    render(<App sdk={fake.sdk('app-config')} />);
+    await heading('Set up Swaperoo');
+    return fake;
+  };
+  it('installs with the choices as they are', async () => {
+    const fake = await install();
+    expect(await fake.pressSave()).toBe(true);
+    expect(fake.contentTypes.get(RUN_TYPE_ID)!.sys.publishedVersion).toBeTruthy();
+    expect(fake.parameters).toMatchObject({ allowPublish: true, historyIn: 'space', undoDays: 30 });
+    expect(fake.editorState).toEqual({ EditorInterface: {} });
+    // Saving again must not add the content type twice.
+    expect(await fake.pressSave()).toBe(true);
+    expect(fake.calls.filter((c) => c === 'contentType.create')).toHaveLength(1);
+  });
+  it('saves names and shows the panel where asked', async () => {
+    const fake = await install();
+    await press('Add a name');
+    await user.type(screen.getByLabelText('Product and brand names: approved form'), 'Larkbox');
+    await user.type(screen.getByLabelText('Product and brand names: also written as'), 'Lark Box, LBX');
+    await user.click(screen.getByLabelText('Show it for every content type'));
+    expect(await fake.pressSave()).toBe(true);
+    expect(fake.parameters).toMatchObject({ standards: { names: [{ approved: 'Larkbox', variants: ['Lark Box', 'LBX'] }] } });
+    expect(Object.keys(fake.editorState!.EditorInterface)).toEqual(['post', 'page', 'product']);
+  });
+  it('adds nothing to the space when records stay in the browser', async () => {
+    const fake = await install();
+    await user.selectOptions(screen.getByLabelText('Keep them in'), 'browser');
+    expect(await fake.pressSave()).toBe(true);
+    expect(fake.contentTypes.has(RUN_TYPE_ID)).toBe(false);
+  });
+  it('stops the install and says why when the content type cannot be added', async () => {
+    const fake = await install((f) => {
+      f.cma.contentType.createWithId = async () => {
+        throw Object.assign(new Error('no'), { status: 403 });
+      };
+    });
+    expect(await fake.pressSave()).toBe(false);
+    expect(fake.notices[0]).toContain('Your role doesn’t allow this change');
+  });
+});

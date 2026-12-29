@@ -89,3 +89,6 @@ export function fieldChanges(plan: EntryPlan, picked: (c: Change) => boolean): F
 
 /** Changes start ticked unless they could break a link or a page address. */
 export const tickedByDefault = (c: Change) => !c.blocked && !c.caution;
+
+/** Changes to a page or link address, which can break links. */
+export const isAddressChange = (c: Change) => c.caution === 'slug' || c.caution === 'link';

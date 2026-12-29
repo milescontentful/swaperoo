@@ -39,12 +39,12 @@ export function wholeWordPattern(pattern: string, sample: string): string {
 
 /**
  * What a person types is always plain text, so "$5.00" and "C++" mean themselves.
- * Two look-alikes are treated as equal because nobody can see the difference:
- * a normal and a non-breaking space, and straight and curly apostrophes.
+ * Look-alikes are treated as equal because nobody can see the difference:
+ * one space, several spaces and a non-breaking space, and straight and curly apostrophes.
  */
 export function buildFinder(query: Pick<TextQuery, 'find' | 'matchCase' | 'wholeWord'>): RegExp | null {
   if (!query.find.trim()) return null;
-  const pattern = escapeRegExp(query.find).replace(/[ \u00a0]/g, '[ \\u00a0]').replace(/['’]/g, "['’]");
+  const pattern = escapeRegExp(query.find).replace(/[ \u00a0]+/g, '[ \\u00a0]+').replace(/['’]/g, "['’]");
   const source = query.wholeWord ? wholeWordPattern(pattern, query.find) : pattern;
   return new RegExp(source, query.matchCase ? 'gu' : 'giu');
 }

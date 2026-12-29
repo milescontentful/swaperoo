@@ -16,7 +16,7 @@ export interface SearchOptions {
   defaultLocale: string;
 }
 
-const SPLIT = 'Part of this phrase is formatted differently, for example half in bold. Change it by hand in the entry.';
+const SPLIT = 'Part of this phrase is a link or code, and the rest isn’t. Change it by hand in the entry.';
 
 export function searchEntry(entry: EntryData, type: ContentTypeDef, options: SearchOptions): EntryPlan | null {
   const { scope } = options;
@@ -77,7 +77,8 @@ function searchValue(
         : block.isAddress || overlaps(addresses, m.start, m.end)
           ? 'link'
           : undefined;
-      const edits = editsFor(block, m.start, m.end, text);
+      const plain = editsFor(block, m.start, m.end, text);
+      const edits = plain ?? editsFor(block, m.start, m.end, text, true);
       const change: Change = {
         id: [entryId, field.id, locale, blockIndex, m.start].join('|'),
         entryId,
@@ -87,10 +88,13 @@ function searchValue(
         before: block.text,
         after: block.text.slice(0, m.start) + text + block.text.slice(m.end),
         mark: { start: m.start, end: m.end, text },
-        caution,
+        caution: caution ?? (plain ? undefined : 'format'),
       };
       if (edits) change.edits = edits;
-      else change.blocked = SPLIT;
+      else {
+        change.blocked = SPLIT;
+        change.caution = caution;
+      }
       if (!change.blocked) {
         const problem = newProblem(value, applyEdits(value, edits!), field);
         if (problem) change.blocked = problem;

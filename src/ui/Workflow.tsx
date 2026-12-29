@@ -2,7 +2,7 @@ import { Button, Heading, Note, Paragraph, Text } from '@contentful/f36-componen
 import type { ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Change, ContentTypeDef, EntryData, EntryPlan, Run, RunSetup } from '../engine';
-import { applyRun, combinedProblems, fieldKey, prepareRun, tickedByDefault } from '../engine';
+import { applyRun, combinedProblems, fieldKey, isAddressChange, prepareRun, tickedByDefault } from '../engine';
 import { Arrive } from './Arrive';
 import { ChangeList } from './ChangeList';
 import type { Confirm } from './ConfirmDialog';
@@ -76,7 +76,7 @@ export function Workflow({ job, children, onBusy, onReset }: Props) {
       const type = typeById.get(plan.contentTypeId);
       const problems = type && plan.changes.length > 1 ? combinedProblems(plan, type, isPicked) : new Map<string, string>();
       const ready = plan.canEdit ? plan.changes.filter((c) => isPicked(c) && !problems.has(fieldKey(c.fieldId, c.locale))) : [];
-      const count = { problems, ready: new Set(ready.map((c) => c.id)), addresses: ready.filter((c) => c.caution).length };
+      const count = { problems, ready: new Set(ready.map((c) => c.id)), addresses: ready.filter(isAddressChange).length };
       counted.current.set(plan, { picks: mine, count });
       return count;
     },

@@ -63,7 +63,7 @@ export interface Edit {
 }
 
 /** Why a change starts unticked. */
-export type Caution = 'slug' | 'link';
+export type Caution = 'slug' | 'link' | 'format';
 
 /** One proposed change, which a person can tick or untick. */
 export interface Change {

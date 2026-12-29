@@ -41,7 +41,7 @@ Checked through a Contentful connector in a test environment, not with the app i
 ## Known limits
 
 - **Speed.** The app sends about six requests a second, to stay under the limit of the Free plan. A run saves up to about six entries a second, so 5,000 entries take around 15 minutes. The page has to stay open.
-- **Half-formatted phrases.** A phrase that is partly bold is shown but not changed.
+- **Half-formatted phrases.** A phrase that is partly bold starts unticked. If someone ticks it, all the new words look like its longest part. A phrase that is partly a link or code is shown but not changed.
 - **Not searched.** JSON, and fields that editors can't see or edit.
 - **Linked entries.** The publish dialog lists entries that use the ones going live directly, and one step further when asked. It checks the first 200 entries of a run.
 - **Undo of a published run.** It puts the old text back as a saved change, then offers to publish it.

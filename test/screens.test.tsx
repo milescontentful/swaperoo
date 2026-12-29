@@ -44,7 +44,9 @@ describe('search and replace', () => {
   it('saves without publishing, then undoes the run', async () => {
     const fake = await open();
     await search('Starter Plan', 'Everyday Plan');
-    await heading('17 matches in 8 entries');
+    // The keyboard and screen reader follow along to the results.
+    expect(document.activeElement!.contains(await heading('17 matches in 8 entries'))).toBe(true);
+    expect(document.activeElement!.className).toBe('sw-arrive');
     await press(/^Save 13 changes/);
     await user.click(await inDialog(/^Save 13/));
     await heading(/^Done. 7 entries changed/);

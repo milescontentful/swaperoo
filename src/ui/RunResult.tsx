@@ -4,6 +4,7 @@ import type { Place } from '../contentful/history';
 import type { OutcomeStatus, Run } from '../engine';
 import { canUndo, finishRun, publishableIds, publishRun, undoRun, unfinishedIds } from '../engine';
 import { plainId } from '../contentful/space';
+import { Arrive } from './Arrive';
 import type { Confirm } from './ConfirmDialog';
 import { ConfirmDialog } from './ConfirmDialog';
 import { downloadCsv } from './csv';
@@ -88,7 +89,7 @@ export function RunResult({ run: first, onBusy }: { run: Run; onBusy: (busy: boo
 
   return (
     <section>
-      <Heading as="h2" marginBottom="spacing2Xs">{heading}</Heading>
+      <Arrive><Heading as="h2" marginBottom="spacing2Xs">{heading}</Heading></Arrive>
       <Text fontColor="gray600">
         {run.title}, {new Date(run.startedAt).toLocaleString()}
       </Text>

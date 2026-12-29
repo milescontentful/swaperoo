@@ -16,7 +16,7 @@ npm install
 npm run demo
 ```
 
-Open http://localhost:3001. This is the real app on made-up content, with nothing connected to Contentful.
+Open http://localhost:3001. This is the real app on made-up content, with nothing connected to Contentful. Turn on **Large sample** for a messy space with 1,500 entries in five languages.
 
 To put it in a space, follow [the install guide](docs/INSTALL.md). Known problems and untested parts are in [the working log](docs/WORKLOG.md).
 

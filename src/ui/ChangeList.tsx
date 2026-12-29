@@ -2,6 +2,7 @@ import { Badge, Button, Checkbox, Heading, Pagination, Select, Text, TextInput, 
 import { memo, useDeferredValue, useMemo, useState } from 'react';
 import type { Change, DiffPart, EntryPlan, EntryStatus } from '../engine';
 import { diffWords, fieldKey, ruleById, TAGS_LOCALE } from '../engine';
+import { Arrive } from './Arrive';
 import { plainId } from '../contentful/space';
 import { downloadCsv } from './csv';
 import { openItem, plural, useServices } from './services';
@@ -93,9 +94,11 @@ export function ChangeList({ noun, plans, isPicked, problemsOf, onPick }: Props)
   return (
     <>
       <div className="sw-between sw-gap">
-        <Heading as="h2" marginBottom="none">
-          {plural(total, ...noun)} in {plural(matching.length, 'entry', 'entries')}
-        </Heading>
+        <Arrive>
+          <Heading as="h2" marginBottom="none">
+            {plural(total, ...noun)} in {plural(matching.length, 'entry', 'entries')}
+          </Heading>
+        </Arrive>
         <div className="sw-actions">
           <Button size="small" variant="transparent" onClick={share}>Download this list</Button>
           <Button size="small" variant="transparent" isDisabled={!safe.length} onClick={() => onPick(safe, true)}>Tick all</Button>

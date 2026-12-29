@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Change, ContentTypeDef, EntryData, EntryPlan, Run, RunSetup } from '../engine';
 import { applyRun, combinedProblems, fieldKey, prepareRun, tickedByDefault } from '../engine';
+import { Arrive } from './Arrive';
 import { ChangeList } from './ChangeList';
 import type { Confirm } from './ConfirmDialog';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -217,7 +218,7 @@ export function Workflow({ job, children, onBusy, onReset }: Props) {
       )}
       {plans && !plans.length && (
         <section className="sw-gap">
-          <Heading as="h2">{job?.kind === 'clean' ? 'Everything is already tidy' : 'No matches'}</Heading>
+          <Arrive><Heading as="h2">{job?.kind === 'clean' ? 'Everything is already tidy' : 'No matches'}</Heading></Arrive>
           <Paragraph>
             {cutShort
               ? 'You stopped before every entry was checked.'

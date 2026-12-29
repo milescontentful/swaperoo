@@ -78,7 +78,9 @@ export function sentenceCase(text: string, locale: string, keep: string[], fixed
 
   const isUpper = (w: string) => w === w.toUpperCase() && w !== w.toLowerCase();
   const isCapped = (w: string) => /^\p{Lu}/u.test(w);
-  const shouting = judged.every((m) => !/\p{L}/u.test(m[0]) || isUpper(m[0]));
+  // Beside a name, one or two short words in capitals are more likely acronyms, as in "Everyday Plan API", than shouting.
+  const enough = judged.length === words.length || (judged.length > 1 && judged.some((m) => [...m[0]].length > 4));
+  const shouting = enough && judged.every((m) => isUpper(m[0]));
   // "Visit Paris in spring" is already sentence case. Only step in when most longer words are capitalized.
   const rest = words.slice(1).filter((m) => !isOwn(m) && [...m[0]].length > 3);
   const capped = rest.filter((m) => isCapped(m[0])).length;

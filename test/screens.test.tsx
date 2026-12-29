@@ -146,6 +146,25 @@ describe('search and replace', () => {
     await screen.findByText('Nothing matches these filters.');
   });
 
+  it('judges a field by all its ticked changes, also those a filter hides', async () => {
+    await open((f) => {
+      f.contentTypes.get('page')!.fields.find((x: { id: string }) => x.id === 'title').validations = [{ size: { max: 14 } }];
+      f.entries.get('a5')!.fields.title['en-US'] = 'Zap Zap Zap';
+    });
+    await search('Zap', 'Zapped');
+    await heading('3 matches in 1 entry');
+    const rows = () => screen.getAllByRole('checkbox', { name: /^Title/ });
+    await press('Untick all');
+    await user.click(rows()[0]);
+    await button('Save 1 change');
+    await user.selectOptions(screen.getByLabelText('Show'), 'unticked');
+    await heading('2 matches in 1 entry');
+    await screen.findByText('1 ticked change is hidden by these filters and will be saved too.');
+    await user.click(rows()[0]);
+    await screen.findByText(/Untick some changes in this field/);
+    expect(((await button('Save 0 changes')) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('starts with the words passed on by the entry panel', async () => {
     await open(undefined, 'page', { path: '/?find=Family%20Plan' });
     expect(((await screen.findByLabelText(/^Find/, {}, wait)) as HTMLInputElement).value).toBe('Family Plan');

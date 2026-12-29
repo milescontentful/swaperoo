@@ -69,6 +69,9 @@ describe('titles together with other clean-ups', () => {
     expect(clean('SPRING SALE ON ACMEROUTER HUBS')).toBe('Spring sale on Acme Router hubs');
     expect(clean('SAVE YOUR I-PHONE BACKUP IN 10GB')).toBe('Save your iPhone backup in 10 GB');
   });
+  it('keeps an acronym beside a name', () => {
+    for (const t of ['Acme Router API', 'Acme Router FAQ', 'Acme Router API FAQ', 'iPhone 10 GB SSD']) expect(clean(t)).toBe(t);
+  });
   it('gives the same answer the second time', () => {
     for (const t of ['SPRING SALE ON ACMEROUTER HUBS', 'Five Things To Know About acme router', 'Visit the Acme Router shop', 'ACME ROUTER']) expect(clean(clean(t) as string)).toBe(clean(t));
     expect(clean('Visit the Acme Router shop')).toBe('Visit the Acme Router shop');

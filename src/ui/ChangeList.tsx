@@ -25,6 +25,8 @@ interface Props {
   isPicked: (c: Change) => boolean;
   /** Problems that only appear when several ticked changes are combined, by field. */
   problemsOf: (plan: EntryPlan) => Map<string, string>;
+  /** Changes of this entry that will be saved, shown here or not. */
+  readyOf: (plan: EntryPlan) => Set<string>;
   onPick: (changes: Change[], on: boolean) => void;
 }
 
@@ -40,7 +42,7 @@ const SHOWS: { id: Show; name: string }[] = [
 ];
 const NO_FILTER = { text: '', type: '', locale: '', show: 'all' as Show };
 
-export function ChangeList({ noun, plans, isPicked, problemsOf, onPick }: Props) {
+export function ChangeList({ noun, plans, isPicked, problemsOf, readyOf, onPick }: Props) {
   const { sdk } = useServices();
   const [page, setPage] = useState(0);
   const [typed, setFilter] = useState(NO_FILTER);
@@ -79,6 +81,13 @@ export function ChangeList({ noun, plans, isPicked, problemsOf, onPick }: Props)
   const total = useMemo(() => matching.reduce((n, p) => n + p.changes.length, 0), [matching]);
   const tickable = useMemo(() => matching.flatMap((p) => p.changes.filter((c) => canTick(p, c))), [matching]);
   const safe = useMemo(() => tickable.filter((c) => !c.caution), [tickable]);
+  const hidden = useMemo(() => {
+    if (!isFiltered) return 0;
+    const shownIds = new Map(matching.map((p) => [p.entryId, new Set(p.changes.map((c) => c.id))]));
+    let n = 0;
+    for (const p of plans) for (const id of readyOf(p)) if (!shownIds.get(p.entryId)?.has(id)) n++;
+    return n;
+  }, [isFiltered, plans, matching, readyOf]);
   const shown = matching.slice(page * PER_PAGE, (page + 1) * PER_PAGE);
   const risky = tickable.length - safe.length;
   const language = (l: string) => sdk.locales.names[l] ?? l;
@@ -119,6 +128,11 @@ export function ChangeList({ noun, plans, isPicked, problemsOf, onPick }: Props)
           {SHOWS.map((s) => <Select.Option key={s.id} value={s.id}>{s.name}</Select.Option>)}
         </Select>
       </div>
+      {hidden > 0 && (
+        <Text as="p" marginBottom="spacingS">
+          {plural(hidden, 'ticked change is', 'ticked changes are')} hidden by these filters and will be saved too.
+        </Text>
+      )}
       {risky > 0 && filter.show !== 'address' && (
         <Text as="p" fontColor="gray600" marginBottom="spacingS">
           “Tick all” leaves out {plural(risky, 'page or link address', 'page and link addresses')}. Review those on their own under “Page and link addresses”.
@@ -140,7 +154,7 @@ export function ChangeList({ noun, plans, isPicked, problemsOf, onPick }: Props)
   );
 }
 
-function EntryCard({ plan, isPicked, problemsOf, onPick }: Omit<Props, 'plans' | 'noun'> & { plan: EntryPlan }) {
+function EntryCard({ plan, isPicked, problemsOf, onPick }: Omit<Props, 'plans' | 'noun' | 'readyOf'> & { plan: EntryPlan }) {
   const { sdk } = useServices();
   const open = plan.changes.filter((c) => canTick(plan, c));
   const on = open.filter(isPicked).length;

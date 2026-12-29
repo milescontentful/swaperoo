@@ -83,6 +83,12 @@ export function Workflow({ job, children, onBusy, onReset }: Props) {
     [picks, isPicked, typeById],
   );
 
+  // The list may hold only part of an entry's changes, but a problem comes from all of them together.
+  const byEntry = useMemo(() => new Map((plans ?? []).map((plan) => [plan.entryId, plan])), [plans]);
+  const problemsOf = useCallback((shown: EntryPlan) => countOf(byEntry.get(shown.entryId) ?? shown).problems, [byEntry, countOf]);
+
+  const readyOf = useCallback((plan: EntryPlan) => countOf(plan).ready, [countOf]);
+
   const totals = useMemo(() => {
     const t = { changes: 0, addresses: 0, entries: 0, found: 0, publishIds: [] as string[], live: 0, waiting: 0, drafts: 0 };
     for (const plan of plans ?? []) {
@@ -241,7 +247,7 @@ export function Workflow({ job, children, onBusy, onReset }: Props) {
               You stopped before every entry was checked, so there may be more matches than these.
             </Note>
           )}
-          <ChangeList noun={job?.kind === 'clean' ? ['possible change', 'possible changes'] : ['match', 'matches']} plans={plans} isPicked={isPicked} problemsOf={(plan) => countOf(plan).problems} onPick={pick} />
+          <ChangeList noun={job?.kind === 'clean' ? ['possible change', 'possible changes'] : ['match', 'matches']} plans={plans} isPicked={isPicked} problemsOf={problemsOf} readyOf={readyOf} onPick={pick} />
           <div className="sw-foot sw-between">
             <Text>
               <b>{plural(totals.changes, 'change')}</b> ready in {plural(totals.entries, 'entry', 'entries')}

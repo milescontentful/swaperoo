@@ -8,3 +8,4 @@ export * from './rules';
 export * from './clean';
 export * from './diff';
 export * from './run';
+export * from './suggest';

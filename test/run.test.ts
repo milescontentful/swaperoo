@@ -9,7 +9,7 @@ const setup = (entries: EntryData[]) => {
   const store = new MemoryStore();
   const plans = entries.flatMap(
     (e) =>
-      searchEntry(e, t, { query: { find: 'Old', replace: 'New', matchCase: false, wholeWord: true, keepCase: true }, scope: {}, includeSlugs: true, defaultLocale: 'en-US' }) ?? [],
+      searchEntry(e, t, { queries: [{ find: 'Old', replace: 'New', matchCase: false, wholeWord: true, keepCase: true }], scope: {}, includeSlugs: true, defaultLocale: 'en-US' }) ?? [],
   );
   const prepared = prepareRun(plans, tickedByDefault, { id: 'r1', kind: 'replace', title: 'Old to New', ruleIds: [], now: new Date() });
   const controls = { gateway: space, store };

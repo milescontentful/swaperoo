@@ -6,6 +6,7 @@ import { canUndo, publishableIds, publishRun, undoRun } from '../engine';
 import { plainId } from '../contentful/space';
 import type { Confirm } from './ConfirmDialog';
 import { ConfirmDialog } from './ConfirmDialog';
+import { downloadCsv } from './csv';
 import { ProgressPanel, useWork } from './work';
 import { openItem, plural, useServices } from './services';
 
@@ -45,7 +46,10 @@ export function RunResult({ run: first, onChange }: { run: Run; onChange?: (run:
   const count = (...s: OutcomeStatus[]) => run.entries.filter((e) => s.includes(statusOf(e.id))).length;
   const undone = run.state === 'undone';
   const changed = count('saved', 'published');
-  const left = count('skipped', 'failed', 'waiting', 'kept');
+  const left = count('skipped', 'kept');
+  const failed = count('failed');
+  const waiting = count('waiting');
+  const number = (n: number) => n.toLocaleString('en-US');
   const ready = settings.allowPublish ? publishableIds(run) : [];
 
   const finish = (next: Run) => {
@@ -81,9 +85,17 @@ export function RunResult({ run: first, onChange }: { run: Run; onChange?: (run:
       </Text>
       {work.error && <Note variant="negative" className="sw-gap" title="That didn’t work">{work.error}</Note>}
       <div className="sw-numbers">
-        <div><b>{count('published')}</b>published</div>
-        <div><b>{count('saved')}</b>saved, not published</div>
-        <div><b>{undone ? count('undone') : left}</b>{undone ? 'put back' : 'left alone or failed'}</div>
+        {undone ? (
+          <div><b>{number(count('undone'))}</b>put back</div>
+        ) : (
+          <>
+            <div><b>{number(count('published'))}</b>published</div>
+            <div><b>{number(count('saved'))}</b>saved, not published</div>
+          </>
+        )}
+        <div><b>{number(left)}</b>left alone</div>
+        {failed > 0 && <div><b>{number(failed)}</b>failed</div>}
+        {waiting > 0 && <div><b>{number(waiting)}</b>not reached</div>}
       </div>
       {run.state === 'running' && (
         <Note variant="warning" className="sw-gap">
@@ -122,7 +134,7 @@ export function RunResult({ run: first, onChange }: { run: Run; onChange?: (run:
           </Button>
         )}
         {canUndo(run) && <Button onClick={() => void undo()}>Undo this run</Button>}
-        <Button variant="transparent" onClick={() => downloadReport(run)}>Download report</Button>
+        <Button variant="transparent" onClick={() => downloadCsv(`swaperoo-${run.startedAt.slice(0, 10)}-${run.id}`, reportRows(run))}>Download report</Button>
       </div>
       <Subheading marginBottom="none">Entries</Subheading>
       <ul className="sw-rows">
@@ -154,26 +166,10 @@ export function RunResult({ run: first, onChange }: { run: Run; onChange?: (run:
   );
 }
 
-/** A leading =, +, - or @ would run as a formula in a spreadsheet, so it is made plain text. */
-export const csvCell = (v: string | number) => {
-  const s = String(v);
-  return `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
-};
-
-export function reportCsv(run: Run): string {
-  const rows = run.entries.map((e) => {
+const reportRows = (run: Run) => [
+  ['Entry', 'Content type', 'Entry ID', 'Changes', 'Result', 'Note'],
+  ...run.entries.map((e) => {
     const o = run.outcomes[e.id];
     return [e.title, e.contentTypeName, plainId(e.id), e.changes, LABELS[o?.status ?? 'waiting'], o?.reason ?? ''];
-  });
-  return [['Entry', 'Content type', 'Entry ID', 'Changes', 'Result', 'Note'], ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n');
-}
-
-function downloadReport(run: Run) {
-  // The mark at the start tells Excel the file is UTF-8.
-  const url = URL.createObjectURL(new Blob(['\ufeff', reportCsv(run)], { type: 'text/csv' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `swaperoo-${run.startedAt.slice(0, 10)}-${run.id}.csv`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
+  }),
+];

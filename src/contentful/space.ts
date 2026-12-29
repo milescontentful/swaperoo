@@ -153,7 +153,7 @@ export class Space implements ContentGateway {
     if (types.length) {
       parts.push({ ask: (query) => this.cma.entry.getMany({ query }), filter: { ...active, 'sys.contentType.sys.id[in]': types.join(',') }, read: asData });
     }
-    if (contentTypes.includes(MEDIA_ID)) parts.push({ ask: (query) => this.cma.asset.getMany({ query }), filter: active, read: fromAsset });
+    if (contentTypes.includes(MEDIA_ID)) parts.push({ ask: (query) => this.cma.asset.getMany({ query }), filter: { order: 'sys.id' }, read: fromAsset });
 
     // Cursors don't say how much there is, so ask first. It is only used to show progress.
     let total = 0;
@@ -176,7 +176,9 @@ export class Space implements ContentGateway {
           limit = Math.max(1, Math.floor(limit / 2));
           continue;
         }
-        const fresh = page.items.map(p.read).filter((item) => !seen.has(item.sys.id));
+        const fresh = page.items
+          .map(p.read)
+          .filter((item) => !seen.has(item.sys.id));
         for (const item of fresh) seen.add(item.sys.id);
         await Promise.all(fresh.map(visit));
         done += fresh.length;

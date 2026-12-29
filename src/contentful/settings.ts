@@ -55,6 +55,7 @@ export function readSettings(raw: unknown): Settings {
     standards: {
       names: terms(s.names),
       tags: terms(s.tags),
+      words: terms(s.words),
       keepCapitals: Array.isArray(s.keepCapitals) ? strings(s.keepCapitals) : d.standards.keepCapitals,
       dateFormat: oneOf(s.dateFormat, ['iso', 'us', 'eu'] as const, d.standards.dateFormat),
       dateOrder: oneOf(s.dateOrder, ['ask', 'mdy', 'dmy'] as const, d.standards.dateOrder),

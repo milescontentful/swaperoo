@@ -5,7 +5,7 @@ import { doc, entry, field, node, p, text, type } from './helpers';
 
 const q = (find: string, replace: string, extra: Partial<TextQuery> = {}): TextQuery => ({ find, replace, matchCase: false, wholeWord: true, keepCase: true, ...extra });
 const search = (e: EntryData, t: ContentTypeDef, query: TextQuery, scope: Scope = {}, includeSlugs = true) =>
-  searchEntry(e, t, { query, scope, includeSlugs, defaultLocale: 'en-US' });
+  searchEntry(e, t, { queries: [query], scope, includeSlugs, defaultLocale: 'en-US' });
 /** Searches one short text field and returns it after the change, or null for no match. */
 const swap = (value: string, query: TextQuery, ty = 'Symbol') => {
   const plan = search(entry({ title: value }), type([field('title', ty)]), query);

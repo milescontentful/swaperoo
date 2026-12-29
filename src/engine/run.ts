@@ -50,7 +50,7 @@ export type RunChanges = Record<string, FieldChange[]>;
 /** The choices behind a run, kept so that it can be used again. */
 export interface RunSetup {
   /** Only for search and replace. Clean-ups are named by the run's `ruleIds`. */
-  query?: TextQuery;
+  queries?: TextQuery[];
   scope: Scope;
 }
 

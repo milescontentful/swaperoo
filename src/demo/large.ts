@@ -117,7 +117,8 @@ export function largeSpace(count = 1200, { seed = 7, delay = 0, perSecond = 0 } 
     const r = next();
     const sys = r < 0.6 ? { version: 6, publishedVersion: 5 } : r < 0.75 ? { version: 9, publishedVersion: 5 } : r < 0.95 ? { version: 3 } : { version: 7, archivedVersion: 6, archivedAt: '2026-01-01T00:00:00Z' };
     entries.push({
-      sys: { id, ...sys, contentType: { sys: { id: typeId } } },
+      // Contentful lists every language here, also the ones without a value.
+      sys: { id, ...sys, fieldStatus: { '*': Object.fromEntries(LOCALES.map((l) => [l, r < 0.6 ? 'published' : r < 0.75 ? one(['changed', 'published']) : 'draft'])) }, contentType: { sys: { id: typeId } } },
       metadata: { tags: some(0.3) ? [link('Tag', one(['bestPractices', 'bestPractices2', 'news']))] : [] },
       fields,
     } as EntryData);
@@ -173,6 +174,7 @@ export function largeSpace(count = 1200, { seed = 7, delay = 0, perSecond = 0 } 
       standards: {
         ...DEFAULT_SETTINGS.standards,
         names: [{ approved: 'Lakeside', variants: ['Lake Side'] }],
+        words: [{ approved: 'email', variants: ['e-mail'] }, { approved: 'log in', variants: ['log-in', 'login'] }],
         tags: [{ approved: 'Best practices', variants: [] }, { approved: 'Data engineering', variants: [] }],
       },
     },

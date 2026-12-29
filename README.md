@@ -2,8 +2,8 @@
 
 A Contentful app for content and marketing teams. It changes words across a whole space and keeps content consistent, with a before and after for every change and an undo for every run.
 
-- **Search and replace** changes one phrase everywhere, in every text field, list and language.
-- **Clean up** applies ready-made fixes, from stray spaces to approved product names.
+- **Search and replace** changes one phrase or a whole list of them, in every text field, list and language, and in the titles and descriptions of media.
+- **Clean up** applies ready-made fixes, from stray spaces to approved product names and your preferred words.
 - **Past runs** lists what was changed. Undo a run, or use its choices again.
 - **A panel beside each entry** starts a search from there and undoes the last bulk change to that entry.
 
@@ -26,7 +26,7 @@ To put it in a space, follow [the install guide](docs/INSTALL.md). Known problem
 - An entry that someone edits after the preview is left alone and reported.
 - A run only saves. Publishing is a separate choice, follows the person's role, and always asks first with a list of the entries that use the ones going live.
 - Entries that already had unpublished edits are never published by a run.
-- Page addresses and links start unticked, because changing them can break things.
+- Page addresses and links start unticked, and “Tick all” leaves them out, because changing them can break things.
 - Undo works field by field. It puts the old text back only where the field still holds what the run wrote.
 
 ## Commands

@@ -10,7 +10,7 @@ import { sampleSpace } from '../src/demo/sample';
 import { sidebarState, termProblem } from '../src/ui/ConfigScreen';
 import { refitScope } from '../src/ui/ScopeFields';
 import { field, type } from './helpers';
-import { csvCell } from '../src/ui/RunResult';
+import { csvCell } from '../src/ui/csv';
 
 const quick = () => new RequestQueue(0, 1);
 const limited = Object.assign(new Error('slow down'), { status: 429 });

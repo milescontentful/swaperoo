@@ -5,6 +5,9 @@
 .sw-panel { padding: 20px 0; }
 .sw-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
 .sw-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 24px; }
+.sw-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 0 16px; align-items: end; }
+.sw-pair > button { margin-bottom: 12px; }
+.sw-filters { display: grid; grid-template-columns: 2fr repeat(3, minmax(0, 1fr)); gap: 8px 12px; margin: 12px 0; }
 .sw-gap { margin: 16px 0; }
 .sw-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .sw-between { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
@@ -20,7 +23,7 @@
 .sw-diff ins { background: #cdf3c6; color: #00581f; padding: 0 2px; border-radius: 2px; text-decoration: none; font-weight: 600; }
 .sw-why { margin: 6px 0 0 24px; font-size: 14px; line-height: 20px; color: #774900; }
 .sw-foot { position: sticky; bottom: 0; background: #fff; border-top: 1px solid #cfd9e0; padding: 16px 0; margin-top: 20px; z-index: 2; }
-.sw-numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; background: #f7f9fa; border-radius: 6px; padding: 16px 20px; margin: 16px 0; font-size: 14px; }
+.sw-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 16px; background: #f7f9fa; border-radius: 6px; padding: 16px 20px; margin: 16px 0; font-size: 14px; }
 .sw-numbers b { display: block; font-size: 28px; line-height: 36px; font-variant-numeric: tabular-nums; }
 .sw-rows { list-style: none; margin: 8px 0 0; padding: 0; }
 .sw-rows > li { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; justify-content: space-between; padding: 10px 0; border-top: 1px solid #e7ebee; }
@@ -29,7 +32,10 @@
 .sw-rule { padding: 8px 0; }
 .sw-rule small { display: block; margin-left: 24px; font-size: 13px; line-height: 20px; color: #5a657c; }
 .sw-page progress, .sw-side progress { width: 100%; height: 10px; accent-color: #0059c8; }
+/* Buttons that carry a count need their whole label. */
+.sw-page button, .sw-config button, [role='dialog'] button { max-width: none; }
 @media (max-width: 760px) {
+  .sw-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .sw-page { padding: 16px 16px 0; }
   .sw-two, .sw-three { grid-template-columns: minmax(0, 1fr); }
   .sw-diff, .sw-why { margin-left: 0; }

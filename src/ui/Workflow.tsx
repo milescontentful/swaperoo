@@ -24,6 +24,9 @@ export interface Job {
   note?: string;
 }
 
+/** At the pace the request queue allows. */
+const SAVES_A_MINUTE = 350;
+
 interface Props {
   job: Job | null;
   /** The form is hidden while results are on screen. */
@@ -64,10 +67,12 @@ export function Workflow({ job, children, onBusy, onReset }: Props) {
   );
 
   const totals = useMemo(() => {
-    const t = { changes: 0, entries: 0, found: 0, publishIds: [] as string[], live: 0, waiting: 0, drafts: 0 };
+    const t = { changes: 0, addresses: 0, entries: 0, found: 0, publishIds: [] as string[], live: 0, waiting: 0, drafts: 0 };
     for (const plan of plans ?? []) {
       t.found += plan.changes.length;
-      const n = plan.canEdit ? plan.changes.filter(isReady).length : 0;
+      const ready = plan.canEdit ? plan.changes.filter(isReady) : [];
+      const n = ready.length;
+      t.addresses += ready.filter((c) => c.caution).length;
       if (!n) continue;
       t.changes += n;
       t.entries++;
@@ -157,6 +162,7 @@ export function Workflow({ job, children, onBusy, onReset }: Props) {
     const n = plural(totals.changes, 'change');
     const live = totals.publishIds.length;
     const lines = [`${n} in ${plural(totals.entries, 'entry', 'entries')} will be saved.`];
+    if (totals.addresses) lines.push(`This includes ${plural(totals.addresses, 'page or link address', 'page and link addresses')}. Links to the old addresses may stop working.`);
     if (totals.found > totals.changes) lines.push(`${plural(totals.found - totals.changes, 'other', 'others')} will be left alone.`);
     if (publish) {
       lines.push(`${plural(live, 'live entry goes', 'live entries go')} out on your website right away.`);
@@ -166,6 +172,8 @@ export function Workflow({ job, children, onBusy, onReset }: Props) {
     } else {
       lines.push('Your website stays as it is until someone publishes.');
     }
+    const minutes = Math.round((totals.entries + (publish ? live : 0)) / SAVES_A_MINUTE);
+    if (minutes > 0) lines.push(`This takes about ${plural(minutes, 'minute')}. Keep the page open until it’s done.`);
     setConfirm({
       publish,
       title: publish ? `Save and publish ${n}?` : `Save ${n}?`,

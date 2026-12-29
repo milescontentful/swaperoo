@@ -100,6 +100,50 @@ describe('search and replace', () => {
     expect(title(fake, 'a1')).toBe('Starter Plan');
   });
 
+  it('makes several replacements in one run, from a pasted list', async () => {
+    const fake = await open();
+    await press('Paste a list');
+    await user.click(await screen.findByLabelText('Your list'));
+    await user.paste('Starter Plan\tFamily Plan\nFamily Plan\tStarter Plan');
+    await press('Add these');
+    await press('Find matches');
+    await press(/^Save \d/);
+    await user.click(await inDialog(/^Save \d/));
+    await heading(/^Done/);
+    expect([title(fake, 'a1'), title(fake, 'b2')]).toEqual(['Family Plan', 'Starter Plan']);
+    await press('Start again');
+    expect((screen.getByLabelText('Find, row 2') as HTMLInputElement).value).toBe('Family Plan');
+  });
+
+  it('never ticks a page or link address unless asked', async () => {
+    const fake = await open();
+    await search('Starter Plan', 'Everyday Plan');
+    await press('Untick all');
+    await button(/^Save 0 changes/);
+    await press('Tick all');
+    await button(/^Save 13 changes/);
+    await user.selectOptions(screen.getByLabelText('Show'), 'address');
+    await press(/^Tick \d+ address/);
+    await press(/^Save 1[4-9] changes/);
+    expect((await screen.findByRole('dialog', {}, wait)).textContent).toContain('Links to the old addresses may stop working');
+    await user.click(await inDialog(/^Save/));
+    await heading(/^Done/);
+    expect(fake.entries.get('a1')!.fields.slug['en-US']).toBe('everyday-plan');
+  });
+
+  it('filters the results, and ticks only what is shown', async () => {
+    await open();
+    await search('Starter Plan', 'Everyday Plan');
+    await heading('17 matches in 8 entries');
+    await press('Untick all');
+    await user.selectOptions(screen.getByLabelText('Filter by language'), 'es');
+    await heading('2 matches in 1 entry');
+    await press('Tick all');
+    await button(/^Save 2 changes/);
+    await user.type(screen.getByLabelText('Filter by words'), 'no such words');
+    await screen.findByText('Nothing matches these filters.');
+  });
+
   it('starts with the words passed on by the entry panel', async () => {
     await open(undefined, 'page', { path: '/?find=Family%20Plan' });
     expect(((await screen.findByLabelText(/^Find/, {}, wait)) as HTMLInputElement).value).toBe('Family Plan');
@@ -208,6 +252,23 @@ describe('settings', () => {
     expect(await fake.pressSave()).toBe(true);
     expect(fake.parameters).toMatchObject({ standards: { names: [{ approved: 'Larkbox', variants: ['Lark Box', 'LBX'] }] } });
     expect(Object.keys(fake.editorState!.EditorInterface)).toEqual(['post', 'page', 'product']);
+  });
+  it('finds misspellings and adds the ones that are chosen', async () => {
+    const fake = await install((f) => f.editElsewhere('b2', 'title', 'Larkbx family plan'));
+    expect(screen.queryByRole('button', { name: /^Look for/ })).toBeNull();
+    await press('Add a name');
+    await user.type(screen.getByLabelText('Product and brand names: approved form'), 'Larkbox');
+    await press(/^Look for misspellings/);
+    await press('Add Larkbx');
+    expect(await fake.pressSave()).toBe(true);
+    expect(fake.parameters).toMatchObject({ standards: { names: [{ approved: 'Larkbox', variants: ['Larkbx'] }] } });
+  });
+  it('asks what a preferred word replaces', async () => {
+    const fake = await install();
+    await press('Add a word');
+    await user.type(screen.getByLabelText('Preferred words: approved form'), 'email');
+    expect(await fake.pressSave()).toBe(false);
+    expect(fake.notices[0]).toContain('should replace');
   });
   it('adds nothing to the space when records stay in the browser', async () => {
     const fake = await install();

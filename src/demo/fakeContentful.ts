@@ -132,7 +132,7 @@ export class FakeContentful {
       return this.pageAt(all, { ...rest, limit: q.limit ?? rest.limit }, at);
     }
     for (const k of Object.keys(q)) if (!QUERY_KEYS.includes(k) && !/^(sys|fields)\./.test(k)) throw fail(400, 'InvalidQuery', k);
-    if (Object.keys(q).some((k) => k.startsWith('fields.')) && !q.content_type) throw fail(400, 'InvalidQuery', 'A field needs its content type.');
+    if (Object.keys(q).some((k) => k.startsWith('fields.')) && !q.content_type) throw fail(400, 'BadRequest', 'A Content Type ID is required.');
     if (q.cursor && this.cursors) {
       if (q.skip) throw fail(400, 'InvalidQuery', 'skip and cursor');
       const { cursor: _, ...rest } = q;

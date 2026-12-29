@@ -39,7 +39,7 @@ async function open(count: number, seed: number) {
 }
 
 const finder = (find: string, replace: string, scope: Scope = {}): Finder => (e, t) =>
-  searchEntry(e, t, { query: { find, replace, wholeWord: true, matchCase: false, keepCase: true }, scope, includeSlugs: true, defaultLocale: 'en-US' });
+  searchEntry(e, t, { queries: [{ find, replace, wholeWord: true, matchCase: false, keepCase: true }], scope, includeSlugs: true, defaultLocale: 'en-US' });
 const cleaner = (f: FakeContentful, ruleIds = RULES.map((r) => r.id)): Finder => {
   const s = f.parameters as Settings;
   const tags = [{ id: 'bestPractices', name: 'Best practices', visibility: 'public' }, { id: 'bestPractices2', name: 'best-practices', visibility: 'public' }];

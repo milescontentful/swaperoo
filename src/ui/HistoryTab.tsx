@@ -68,7 +68,7 @@ export function HistoryTab({ onAgain, onBusy }: { onAgain: (run: RunSummary) => 
         </Text>
       </div>
       <Badge variant={STATES[r.state].variant}>{STATES[r.state].label}</Badge>
-      {r.setup && <Button size="small" aria-label={`Use ${r.savedAs ?? r.title} again`} onClick={() => onAgain(r)}>Use again</Button>}
+      {r.setup && <Button size="small" aria-label={`Use again: ${r.savedAs ?? r.title}`} onClick={() => onAgain(r)}>Use again</Button>}
       {r.setup && r.state !== 'running' && (
         <Button
           size="small"

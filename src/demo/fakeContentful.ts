@@ -20,8 +20,8 @@ const QUERY_KEYS = ['content_type', 'links_to_entry', 'links_to_asset', 'skip', 
 function wrongKind(f: Json, v: unknown): string | null {
   if (v == null) return null;
   const isText = typeof v === 'string';
-  if (f.type === 'Symbol') return !isText ? 'type' : v.length > 256 ? 'size' : null;
-  if (f.type === 'Text') return !isText ? 'type' : v.length > 50_000 ? 'size' : null;
+  if (f.type === 'Symbol') return !isText || v.length > 256 ? 'type' : null;
+  if (f.type === 'Text') return !isText || v.length > 50_000 ? 'type' : null;
   if (f.type === 'Array') return !Array.isArray(v) || (f.items.type === 'Symbol' && v.some((x) => typeof x !== 'string' || x.length > 256)) ? 'type' : null;
   if (f.type === 'RichText') return (v as Json).nodeType === 'document' && wellFormed(v as Json) ? null : 'type';
   if (f.type === 'Integer') return Number.isInteger(v) ? null : 'type';
@@ -35,18 +35,21 @@ function brokenRule(f: Json, values: Json, locale: string): string | null {
   const v = values?.[locale];
   if (v == null || v === '' || (Array.isArray(v) && !v.length)) return f.required ? 'required' : null;
   const breaks = (x: string, rules: FieldValidation[] = []) =>
-    rules.some(
-      (r) =>
-        (r.in && !r.in.includes(x)) ||
-        (r.size && (x.length > (r.size.max ?? Infinity) || x.length < (r.size.min ?? 0))) ||
-        (r.regexp && !new RegExp(r.regexp.pattern, r.regexp.flags ?? '').test(x)),
-    );
-  if (typeof v === 'string') return breaks(v, f.validations) ? 'rule' : null;
-  if (f.type === 'Array' && f.items.type === 'Symbol') return v.some((x: string) => breaks(x, f.items.validations)) ? 'rule' : null;
+    rules.map((r) =>
+      r.in && !r.in.includes(x)
+        ? 'in'
+        : r.size && (x.length > (r.size.max ?? Infinity) || x.length < (r.size.min ?? 0))
+          ? 'size'
+          : r.regexp && !new RegExp(r.regexp.pattern, r.regexp.flags ?? '').test(x)
+            ? 'regexp'
+            : null,
+    ).find(Boolean) ?? null;
+  if (typeof v === 'string') return breaks(v, f.validations);
+  if (f.type === 'Array' && f.items.type === 'Symbol') return v.map((x: string) => breaks(x, f.items.validations)).find(Boolean) ?? null;
   return null;
 }
 const invalid = (details: string, path: unknown[]) =>
-  Object.assign(new Error(JSON.stringify({ status: 422, message: 'Validation error', details: { errors: [{ name: details, details: `Broke the ${details} rule`, path }] } })), { code: 'ValidationFailed' });
+  Object.assign(new Error(JSON.stringify({ status: 422, message: 'Validation error', sys: { type: 'Error', id: 'InvalidEntry' }, details: { errors: [{ name: details, path }] } })), { code: 'InvalidEntry' });
 
 const links = (value: unknown, kind = 'Entry'): string[] => {
   if (!value || typeof value !== 'object') return [];
@@ -201,7 +204,7 @@ export class FakeContentful {
     for (const f of typeFields) {
       for (const l of new Set([main, ...Object.keys(e.fields[f.id] ?? {})])) {
         const broken = brokenRule({ ...f, required: f.required && l === main }, e.fields[f.id], l);
-        if (broken) throw invalid(broken, ['fields', f.id, l]);
+        if (broken) throw invalid(broken, broken === 'required' ? ['fields', f.id] : ['fields', f.id, l]);
       }
     }
     e.sys.publishedVersion = e.sys.version++;
@@ -211,7 +214,7 @@ export class FakeContentful {
   private current(id: string, version?: number, all = this.entries): EntryData {
     const e = all.get(id);
     if (!e) throw fail(404, 'NotFound');
-    if (version !== undefined && version !== e.sys.version) throw fail(409, 'VersionMismatch');
+    if (version !== undefined && version !== e.sys.version) throw fail(409, 'VersionMismatch', '');
     return e;
   }
 

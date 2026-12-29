@@ -2,6 +2,7 @@ import type { CMAClient, KnownAppSDK } from '@contentful/app-sdk';
 import type { AssetProps, EntryProps } from 'contentful-management';
 import type { ContentGateway, ContentTypeDef, EntryData, EntryPlan, FieldDef, SpaceTag } from '../engine';
 import { entryTitle, statusOf } from '../engine';
+import type { GatewayError } from '../engine';
 import { toGatewayError } from './errors';
 import { RequestQueue } from './queue';
 
@@ -172,7 +173,9 @@ export class Space implements ContentGateway {
           page = await this.ask('read', () => p.ask(query));
         } catch (e) {
           // Contentful limits how much text one answer can hold, so long entries need smaller pages.
-          if (!tooBig(e) || limit <= 1) throw e;
+          // A page can also be so long that it never arrives, which looks like a lost connection.
+          const mayBeSize = (e as GatewayError).kind === 'other' && limit > 25;
+          if (!(tooBig(e) || mayBeSize) || limit <= 1) throw e;
           limit = Math.max(1, Math.floor(limit / 2));
           continue;
         }

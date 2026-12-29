@@ -12,7 +12,7 @@ const PLACES = [
   { id: 'app-config', name: 'Settings' },
 ];
 
-const SPACES = { small: () => sampleSpace(), large: () => largeSpace(1500, { delay: 25 }) };
+const SPACES = { small: () => sampleSpace(), large: () => largeSpace(Number(new URLSearchParams(location.search).get("n")) || 1500, { delay: 25 }) };
 const made = new Map<string, FakeContentful>();
 /** Each sample is made once, so changes last until the page is reloaded. */
 function openSpace(size: keyof typeof SPACES): FakeContentful {

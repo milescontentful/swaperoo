@@ -18,9 +18,10 @@
 .sw-diff { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 4px 8px; margin: 6px 0 0 24px; font-size: 14px; line-height: 20px; }
 .sw-diff dt { color: #67728a; }
 .sw-diff dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
-.sw-diff.sw-off { opacity: .6; }
 .sw-diff del { background: #ffe0e0; color: #8c141f; padding: 0 2px; border-radius: 2px; }
 .sw-diff ins { background: #cdf3c6; color: #00581f; padding: 0 2px; border-radius: 2px; text-decoration: none; font-weight: 600; }
+.sw-diff.sw-off dd { color: #67728a; }
+.sw-diff.sw-off del, .sw-diff.sw-off ins { background: #e7ebee; color: #414d63; }
 .sw-why { margin: 6px 0 0 24px; font-size: 14px; line-height: 20px; color: #774900; }
 .sw-foot { position: sticky; bottom: 0; background: #fff; border-top: 1px solid #cfd9e0; padding: 16px 0; margin-top: 20px; z-index: 2; }
 .sw-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 16px; background: #f7f9fa; border-radius: 6px; padding: 16px 20px; margin: 16px 0; font-size: 14px; }

@@ -19,7 +19,7 @@ const EMPTY: Pair = { find: '', replace: '' };
 export function SearchTab({ initialFind, again, onBusy }: { initialFind: string; again?: RunSummary; onBusy: (b: boolean) => void }) {
   const { sdk, types, settings } = useServices();
   const [start] = useState(() => {
-    const queries = again?.setup?.queries ?? [];
+    const queries = again?.setup?.queries ?? [again?.setup?.query ?? []].flat();
     const { wholeWord = true, matchCase = false, keepCase = true } = queries[0] ?? {};
     return {
       rows: (queries.length ? queries : [{ find: initialFind, replace: '' }]).map(({ find, replace }) => toRow({ find, replace })),

@@ -62,6 +62,19 @@ describe('newer clean-ups', () => {
   });
 });
 
+describe('titles together with other clean-ups', () => {
+  const s = { ...DEFAULT_STANDARDS, names: [{ approved: 'Acme Router', variants: [] }], words: [{ approved: 'iPhone', variants: ['i-phone'] }] };
+  const clean = (t: string) => normalizeValue(t, { type: 'Symbol', locale: 'en-US', isTitle: true, standards: s }, ['names', 'words', 'units', 'titles']).value;
+  it('still recognizes a title in capitals once a name in it is corrected', () => {
+    expect(clean('SPRING SALE ON ACMEROUTER HUBS')).toBe('Spring sale on Acme Router hubs');
+    expect(clean('SAVE YOUR I-PHONE BACKUP IN 10GB')).toBe('Save your iPhone backup in 10 GB');
+  });
+  it('gives the same answer the second time', () => {
+    for (const t of ['SPRING SALE ON ACMEROUTER HUBS', 'Five Things To Know About acme router', 'Visit the Acme Router shop', 'ACME ROUTER']) expect(clean(clean(t) as string)).toBe(clean(t));
+    expect(clean('Visit the Acme Router shop')).toBe('Visit the Acme Router shop');
+  });
+});
+
 describe('looking for misspellings', () => {
   it('finds near misses, and not what the names rule already fixes', () => {
     const f = new SpellingFinder({ approved: 'Acme Router', variants: ['AR-100'] });

@@ -1,5 +1,5 @@
 import { Badge, Button, Checkbox, Heading, Pagination, Select, Text, TextInput, TextLink } from '@contentful/f36-components';
-import { useMemo, useState } from 'react';
+import { memo, useDeferredValue, useMemo, useState } from 'react';
 import type { Change, DiffPart, EntryPlan, EntryStatus } from '../engine';
 import { diffWords, fieldKey, ruleById, TAGS_LOCALE } from '../engine';
 import { plainId } from '../contentful/space';
@@ -22,8 +22,8 @@ interface Props {
   noun: [one: string, many: string];
   plans: EntryPlan[];
   isPicked: (c: Change) => boolean;
-  /** Problems that only appear when several ticked changes are combined, by entry and field. */
-  problems: Map<string, string>;
+  /** Problems that only appear when several ticked changes are combined, by field. */
+  problemsOf: (plan: EntryPlan) => Map<string, string>;
   onPick: (changes: Change[], on: boolean) => void;
 }
 
@@ -39,12 +39,14 @@ const SHOWS: { id: Show; name: string }[] = [
 ];
 const NO_FILTER = { text: '', type: '', locale: '', show: 'all' as Show };
 
-export function ChangeList({ noun, plans, isPicked, problems, onPick }: Props) {
+export function ChangeList({ noun, plans, isPicked, problemsOf, onPick }: Props) {
   const { sdk } = useServices();
   const [page, setPage] = useState(0);
-  const [filter, setFilter] = useState(NO_FILTER);
+  const [typed, setFilter] = useState(NO_FILTER);
+  // Typing stays quick in a very long list, and the results follow.
+  const filter = useDeferredValue(typed);
   const set = (patch: Partial<typeof filter>) => {
-    setFilter({ ...filter, ...patch });
+    setFilter({ ...typed, ...patch });
     setPage(0);
   };
   const typeNames = useMemo(() => [...new Map(plans.map((p) => [p.contentTypeId, p.contentTypeName]))].sort((a, b) => a[1].localeCompare(b[1])), [plans]);
@@ -101,16 +103,16 @@ export function ChangeList({ noun, plans, isPicked, problems, onPick }: Props) {
         </div>
       </div>
       <div className="sw-filters">
-        <TextInput size="small" aria-label="Filter by words" placeholder="Filter by title, field or words" value={filter.text} onChange={(e) => set({ text: e.target.value })} />
-        <Select size="small" aria-label="Filter by content type" value={filter.type} onChange={(e) => set({ type: e.target.value })}>
+        <TextInput size="small" aria-label="Filter by words" placeholder="Filter by title, field or words" value={typed.text} onChange={(e) => set({ text: e.target.value })} />
+        <Select size="small" aria-label="Filter by content type" value={typed.type} onChange={(e) => set({ type: e.target.value })}>
           <Select.Option value="">All content types</Select.Option>
           {typeNames.map(([id, name]) => <Select.Option key={id} value={id}>{name}</Select.Option>)}
         </Select>
-        <Select size="small" aria-label="Filter by language" value={filter.locale} onChange={(e) => set({ locale: e.target.value })}>
+        <Select size="small" aria-label="Filter by language" value={typed.locale} onChange={(e) => set({ locale: e.target.value })}>
           <Select.Option value="">All languages</Select.Option>
           {locales.map((l) => <Select.Option key={l} value={l}>{language(l)}</Select.Option>)}
         </Select>
-        <Select size="small" aria-label="Show" value={filter.show} onChange={(e) => set({ show: e.target.value as Show })}>
+        <Select size="small" aria-label="Show" value={typed.show} onChange={(e) => set({ show: e.target.value as Show })}>
           {SHOWS.map((s) => <Select.Option key={s.id} value={s.id}>{s.name}</Select.Option>)}
         </Select>
       </div>
@@ -126,7 +128,7 @@ export function ChangeList({ noun, plans, isPicked, problems, onPick }: Props) {
       )}
       {!matching.length && <Text as="p" marginBottom="spacingM">Nothing matches these filters.</Text>}
       {shown.map((plan) => (
-        <EntryCard key={plan.entryId} plan={plan} isPicked={isPicked} problems={problems} onPick={onPick} />
+        <EntryCard key={plan.entryId} plan={plan} isPicked={isPicked} problemsOf={problemsOf} onPick={onPick} />
       ))}
       {matching.length > PER_PAGE && (
         <Pagination activePage={page} onPageChange={setPage} itemsPerPage={PER_PAGE} totalItems={matching.length} />
@@ -135,12 +137,13 @@ export function ChangeList({ noun, plans, isPicked, problems, onPick }: Props) {
   );
 }
 
-function EntryCard({ plan, isPicked, problems, onPick }: Omit<Props, 'plans' | 'noun'> & { plan: EntryPlan }) {
+function EntryCard({ plan, isPicked, problemsOf, onPick }: Omit<Props, 'plans' | 'noun'> & { plan: EntryPlan }) {
   const { sdk } = useServices();
   const open = plan.changes.filter((c) => canTick(plan, c));
   const on = open.filter(isPicked).length;
   const safe = open.filter((c) => !c.caution);
   const allSafeOn = safe.length > 0 ? safe.every(isPicked) : on === open.length;
+  const problems = problemsOf(plan);
   const status = STATUS[plan.status];
   return (
     <article className="sw-entry">
@@ -166,7 +169,7 @@ function EntryCard({ plan, isPicked, problems, onPick }: Omit<Props, 'plans' | '
           change={c}
           isDisabled={!canTick(plan, c)}
           isPicked={canTick(plan, c) && isPicked(c)}
-          problem={problems.get(`${plan.entryId}|${fieldKey(c.fieldId, c.locale)}`)}
+          problem={problems.get(fieldKey(c.fieldId, c.locale))}
           onPick={onPick}
         />
       ))}
@@ -174,7 +177,8 @@ function EntryCard({ plan, isPicked, problems, onPick }: Omit<Props, 'plans' | '
   );
 }
 
-function ChangeRow({ change: c, isDisabled, isPicked, problem, onPick }: { change: Change; isDisabled: boolean; isPicked: boolean; problem?: string; onPick: Props['onPick'] }) {
+/** Memoized, because one tick redraws the list and a page can hold hundreds of rows. */
+const ChangeRow = memo(function ChangeRow({ change: c, isDisabled, isPicked, problem, onPick }: { change: Change; isDisabled: boolean; isPicked: boolean; problem?: string; onPick: Props['onPick'] }) {
   const { sdk } = useServices();
   const parts = useMemo(() => partsOf(c), [c]);
   const language = c.locale === TAGS_LOCALE ? '' : (sdk.locales.names[c.locale] ?? c.locale);
@@ -205,7 +209,7 @@ function ChangeRow({ change: c, isDisabled, isPicked, problem, onPick }: { chang
       )}
     </div>
   );
-}
+});
 
 const SPACING_RULES = ['hidden', 'trim', 'spaces'];
 const KEEP = 70;

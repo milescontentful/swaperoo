@@ -41,7 +41,13 @@ describe('requests', () => {
     expect(kind({ statusCode: 404 })).toBe('missing');
     expect(kind('odd')).toBe('other');
     const invalid = { status: 422, message: 'Validation error', details: { errors: [{ details: 'Too long', path: ['fields', 'title', 'en-US'] }] } };
-    expect(toGatewayError(new Error(JSON.stringify(invalid))).message).toContain('Too long (field: title)');
+    expect(toGatewayError(new Error(JSON.stringify(invalid))).message).toContain('In the field “title”: Too long');
+    // These shapes were seen in a real space.
+    const real = (id: string, status: number, errors?: unknown[]) => toGatewayError(new Error(JSON.stringify({ sys: { type: 'Error', id }, status, message: id === 'VersionMismatch' ? '' : 'Validation error', ...(errors ? { details: { errors } } : {}) })));
+    expect(real('VersionMismatch', 409).message).toBe('This entry was just changed by someone else.');
+    expect(real('InvalidEntry', 422, [{ name: 'type', path: ['fields', 'title', 'en-US'] }]).message).toContain('In the field “title”: The value is too long');
+    expect(real('InvalidEntry', 422, [{ name: 'required', path: ['fields', 'title'] }]).message).toContain('In the field “title”: A required field is empty.');
+    expect(real('ValidationFailed', 422).message).toContain('didn’t accept the entry');
   });
 });
 

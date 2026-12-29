@@ -197,7 +197,7 @@ describe('past runs and the entry panel', () => {
     render(<App sdk={fake.sdk('page')} />);
     await user.click(await screen.findByRole('tab', { name: 'Past runs' }, wait));
     fake.calls.length = 0;
-    await press(/^Use “Starter Plan”.* again$/);
+    await press(/^Use again: “Starter Plan”/);
     expect(((await screen.findByLabelText(/^Find/, {}, wait)) as HTMLInputElement).value).toBe('Starter Plan');
     expect((screen.getByLabelText('Replace with') as HTMLInputElement).value).toBe('Everyday Plan');
     expect(fake.calls).toEqual([]);
@@ -220,7 +220,7 @@ describe('past runs and the entry panel', () => {
     cleanup();
     page();
     await user.click(await screen.findByRole('tab', { name: 'Past runs' }, wait));
-    await press('Use Plan rename again');
+    await press('Use again: Plan rename');
     expect(((await screen.findByLabelText(/^Find/, {}, wait)) as HTMLInputElement).value).toBe('Starter Plan');
     expect(records(fake)).toHaveLength(2);
   });

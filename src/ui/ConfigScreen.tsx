@@ -282,7 +282,7 @@ function Spellings({ sdk, types, rows, onAdd }: { sdk: ConfigAppSDK; types: Cont
   if (work.busy) return <ProgressPanel work={work} />;
   // A spelling that has been added, here or by hand, leaves the list.
   const listed = (key: number) => new Set(list(rows.find((r) => r.key === key)?.variants ?? '').map(looseKey));
-  const open = (found ?? []).map((f) => ({ ...f, spellings: f.spellings.filter((s) => !listed(f.key).has(looseKey(s.text))) }));
+  const open = (found ?? []).filter((f) => rows.some((r) => r.key === f.key)).map((f) => ({ ...f, spellings: f.spellings.filter((s) => !listed(f.key).has(looseKey(s.text))) }));
   const any = open.some((f) => f.spellings.length);
   return (
     <div style={{ marginBottom: 24 }}>

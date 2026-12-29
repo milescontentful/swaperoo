@@ -62,17 +62,25 @@ const eachShort =
 /** Tidying never empties a value, because an empty value can mean something to a website. */
 const keepFilled = (before: string, after: string) => (after ? after : before);
 
-export function sentenceCase(text: string, locale: string, keep: string[]): string {
+/** `fixed` lists names with their own capitals. They stay as they are and don't count when judging the title. */
+export function sentenceCase(text: string, locale: string, keep: string[], fixed: string[] = []): string {
   // German and Luxembourgish capitalize every noun, so this rule would be wrong there.
   if (/^(de|lb)\b/i.test(locale)) return text;
   const words = [...text.matchAll(/[\p{L}\p{M}\p{N}'’&]+/gu)].filter((m) => /\p{L}/u.test(m[0]));
   if (words.length < 2) return text;
 
+  const own = [...fixed, ...UNITS.split('|')].flatMap((name) =>
+    [...text.matchAll(new RegExp(wholeWordPattern(escapeRegExp(name), name), 'gu'))].map((m): [number, number] => [m.index, m.index + m[0].length]),
+  );
+  const isOwn = (m: RegExpMatchArray) => overlaps(own, m.index!, m.index! + m[0].length);
+  const judged = words.filter((m) => !isOwn(m));
+  if (!judged.length) return text;
+
   const isUpper = (w: string) => w === w.toUpperCase() && w !== w.toLowerCase();
   const isCapped = (w: string) => /^\p{Lu}/u.test(w);
-  const shouting = words.every((m) => !/\p{L}/u.test(m[0]) || isUpper(m[0]));
+  const shouting = judged.every((m) => !/\p{L}/u.test(m[0]) || isUpper(m[0]));
   // "Visit Paris in spring" is already sentence case. Only step in when most longer words are capitalized.
-  const rest = words.slice(1).filter((m) => [...m[0]].length > 3);
+  const rest = words.slice(1).filter((m) => !isOwn(m) && [...m[0]].length > 3);
   const capped = rest.filter((m) => isCapped(m[0])).length;
   if (!shouting && (capped < 2 || capped / rest.length < 0.7)) return text;
 
@@ -87,7 +95,8 @@ export function sentenceCase(text: string, locale: string, keep: string[]): stri
     const starts = i === 0 || /[.!?:]\s+["“‘(]*$/u.test(between);
     const base = lower.replace(/['’]s$/u, '');
     let next: string;
-    if (kept.has(lower)) next = kept.get(lower)!;
+    if (isOwn(m)) next = word;
+    else if (kept.has(lower)) next = kept.get(lower)!;
     else if (kept.has(base)) next = kept.get(base)! + word.slice(base.length).toLocaleLowerCase(locale);
     else if (!shouting && isUpper(word) && [...word].length > 1) next = word;
     else if (/^\P{Lu}*\p{Ll}+\p{Lu}|^\p{Lu}+\p{Ll}+\p{Lu}/u.test(word)) next = word;
@@ -363,7 +372,7 @@ export const RULES: Rule[] = [
     example: ['SPRING SALE ON USB HUBS', 'Spring sale on USB hubs'],
     apply: (value, ctx) => {
       if (!ctx.isTitle || ctx.type !== 'Symbol' || typeof value !== 'string') return value;
-      const next = sentenceCase(value, ctx.locale, ctx.standards.keepCapitals);
+      const next = sentenceCase(value, ctx.locale, ctx.standards.keepCapitals, [...ctx.standards.names, ...ctx.standards.words].map((t) => t.approved.trim()).filter((n) => n && n !== n.toLowerCase()));
       return next === value ? value : restoreNames(next, ctx.standards.names);
     },
   },

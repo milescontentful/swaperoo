@@ -27,6 +27,17 @@ export interface Job {
 /** At the pace the request queue allows. */
 const SAVES_A_MINUTE = 350;
 
+/** What the person ticked or unticked, by entry and then by change. */
+type Picks = Map<string, Map<string, boolean>>;
+
+interface Count {
+  /** Fields whose ticked changes break a rule together. */
+  problems: Map<string, string>;
+  /** Changes that are ticked and can be saved. */
+  ready: Set<string>;
+  addresses: number;
+}
+
 interface Props {
   job: Job | null;
   /** The form is hidden while results are on screen. */
@@ -39,7 +50,7 @@ export function Workflow({ job, children, onBusy, onReset }: Props) {
   const { space, controls, settings, typeById } = useServices();
   const [plans, setPlans] = useState<EntryPlan[] | null>(null);
   const [cutShort, setCutShort] = useState(false);
-  const [picks, setPicks] = useState<Map<string, boolean>>(new Map());
+  const [picks, setPicks] = useState<Picks>(new Map());
   const [confirm, setConfirm] = useState<(Confirm & { publish: boolean }) | null>(null);
   const [run, setRun] = useState<Run | null>(null);
   const work = useWork();
@@ -49,33 +60,36 @@ export function Workflow({ job, children, onBusy, onReset }: Props) {
 
   useEffect(() => onBusy(isBusy), [isBusy, onBusy]);
 
-  const isPicked = useCallback((c: Change) => !c.blocked && (picks.get(c.id) ?? tickedByDefault(c)), [picks]);
+  const isPicked = useCallback((c: Change) => !c.blocked && (picks.get(c.entryId)?.get(c.id) ?? tickedByDefault(c)), [picks]);
 
-  const problems = useMemo(() => {
-    const out = new Map<string, string>();
-    for (const plan of plans ?? []) {
+  /**
+   * What is ticked in each entry. Kept per entry, so one tick in a run of
+   * many thousands of changes only recounts the entry it belongs to.
+   */
+  const counted = useRef(new WeakMap<EntryPlan, { picks: Map<string, boolean> | undefined; count: Count }>());
+  const countOf = useCallback(
+    (plan: EntryPlan): Count => {
+      const mine = picks.get(plan.entryId);
+      const known = counted.current.get(plan);
+      if (known && known.picks === mine) return known.count;
       const type = typeById.get(plan.contentTypeId);
-      if (!type || plan.changes.length < 2) continue;
-      for (const [key, problem] of combinedProblems(plan, type, isPicked)) out.set(`${plan.entryId}|${key}`, problem);
-    }
-    return out;
-  }, [plans, isPicked, typeById]);
-
-  /** Ticked, and able to be saved. */
-  const isReady = useCallback(
-    (c: Change) => isPicked(c) && !problems.has(`${c.entryId}|${fieldKey(c.fieldId, c.locale)}`),
-    [isPicked, problems],
+      const problems = type && plan.changes.length > 1 ? combinedProblems(plan, type, isPicked) : new Map<string, string>();
+      const ready = plan.canEdit ? plan.changes.filter((c) => isPicked(c) && !problems.has(fieldKey(c.fieldId, c.locale))) : [];
+      const count = { problems, ready: new Set(ready.map((c) => c.id)), addresses: ready.filter((c) => c.caution).length };
+      counted.current.set(plan, { picks: mine, count });
+      return count;
+    },
+    [picks, isPicked, typeById],
   );
 
   const totals = useMemo(() => {
     const t = { changes: 0, addresses: 0, entries: 0, found: 0, publishIds: [] as string[], live: 0, waiting: 0, drafts: 0 };
     for (const plan of plans ?? []) {
       t.found += plan.changes.length;
-      const ready = plan.canEdit ? plan.changes.filter(isReady) : [];
-      const n = ready.length;
-      t.addresses += ready.filter((c) => c.caution).length;
-      if (!n) continue;
-      t.changes += n;
+      const { ready, addresses } = countOf(plan);
+      if (!ready.size) continue;
+      t.addresses += addresses;
+      t.changes += ready.size;
       t.entries++;
       if (plan.status === 'draft') t.drafts++;
       else if (!plan.cleanLive) t.waiting++;
@@ -83,7 +97,7 @@ export function Workflow({ job, children, onBusy, onReset }: Props) {
       if (plan.cleanLive && plan.canPublish) t.publishIds.push(plan.entryId);
     }
     return t;
-  }, [plans, isReady]);
+  }, [plans, countOf]);
 
   const apply = useCallback(
     async (list: EntryPlan[], ready: (c: Change) => boolean, theJob: Job, publish: boolean) => {
@@ -139,12 +153,19 @@ export function Workflow({ job, children, onBusy, onReset }: Props) {
     setRun(null);
     onReset();
   };
-  const pick = (changes: Change[], on: boolean) =>
+  const pick = useCallback((changes: Change[], on: boolean) =>
     setPicks((old) => {
       const next = new Map(old);
-      for (const c of changes) next.set(c.id, on);
+      const copied = new Set<string>();
+      for (const c of changes) {
+        if (!copied.has(c.entryId)) {
+          copied.add(c.entryId);
+          next.set(c.entryId, new Map(next.get(c.entryId)));
+        }
+        next.get(c.entryId)!.set(c.id, on);
+      }
       return next;
-    });
+    }), []);
 
   if (work.busy) return <ProgressPanel work={work} />;
   if (run) {
@@ -219,7 +240,7 @@ export function Workflow({ job, children, onBusy, onReset }: Props) {
               You stopped before every entry was checked, so there may be more matches than these.
             </Note>
           )}
-          <ChangeList noun={job?.kind === 'clean' ? ['possible change', 'possible changes'] : ['match', 'matches']} plans={plans} isPicked={isPicked} problems={problems} onPick={pick} />
+          <ChangeList noun={job?.kind === 'clean' ? ['possible change', 'possible changes'] : ['match', 'matches']} plans={plans} isPicked={isPicked} problemsOf={(plan) => countOf(plan).problems} onPick={pick} />
           <div className="sw-foot sw-between">
             <Text>
               <b>{plural(totals.changes, 'change')}</b> ready in {plural(totals.entries, 'entry', 'entries')}
@@ -240,7 +261,9 @@ export function Workflow({ job, children, onBusy, onReset }: Props) {
           onConfirm={() => {
             const { publish } = confirm;
             setConfirm(null);
-            if (plans && job) void apply(plans, isReady, job, publish);
+            if (!plans || !job) return;
+            const ready = new Set(plans.flatMap((plan) => [...countOf(plan).ready]));
+            void apply(plans, (c) => ready.has(c.id), job, publish);
           }}
         />
       )}

@@ -51,6 +51,8 @@ export type RunChanges = Record<string, FieldChange[]>;
 export interface RunSetup {
   /** Only for search and replace. Clean-ups are named by the run's `ruleIds`. */
   queries?: TextQuery[];
+  /** How version 0.2 stored it, when a run had one replacement. */
+  query?: TextQuery;
   scope: Scope;
 }
 

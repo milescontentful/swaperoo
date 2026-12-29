@@ -206,6 +206,39 @@ describe('past runs and the entry panel', () => {
     // Page addresses, a half-bold phrase and a locked entry were left out last time, and the new title is found.
     await heading(/^5 matches/);
   });
+  it('saves a run under a name, and keeps it past the undo period', async () => {
+    const fake = await makeRun();
+    const page = () => render(<App sdk={fake.sdk('page')} />);
+    page();
+    await user.click(await screen.findByRole('tab', { name: 'Past runs' }, wait));
+    await press(/^Save “Starter Plan”/);
+    await user.clear(screen.getByLabelText('Name for this run'));
+    await user.type(screen.getByLabelText('Name for this run'), 'Plan rename');
+    await press('Save name');
+    await button('Stop saving Plan rename');
+    for (const r of records(fake)) if (r.fields.summary) (r.fields.summary['en-US'] as { startedAt: string }).startedAt = '2020-01-01T00:00:00.000Z';
+    cleanup();
+    page();
+    await user.click(await screen.findByRole('tab', { name: 'Past runs' }, wait));
+    await press('Use Plan rename again');
+    expect(((await screen.findByLabelText(/^Find/, {}, wait)) as HTMLInputElement).value).toBe('Starter Plan');
+    expect(records(fake)).toHaveLength(2);
+  });
+  it('keeps the person on the screen while an undo is running', async () => {
+    const fake = await makeRun();
+    render(<App sdk={fake.sdk('page')} />);
+    await user.click(await screen.findByRole('tab', { name: 'Past runs' }, wait));
+    await press(/^Open “Starter Plan”/);
+    let release = () => undefined as void;
+    const real = fake.cma.entry.update;
+    fake.cma.entry.update = (p, b) => new Promise<void>((r) => (release = r)).then(() => ((fake.cma.entry.update = real), real(p, b)));
+    await press('Undo this run');
+    await heading('Undoing the run');
+    expect((screen.getByRole('tab', { name: 'Clean up' }) as HTMLButtonElement).disabled || screen.getByRole('tab', { name: 'Clean up' }).getAttribute('aria-disabled') === 'true' || screen.getByRole('tab', { name: 'Clean up' }).hasAttribute('data-disabled')).toBe(true);
+    expect((screen.getByRole('button', { name: 'Back to past runs' }) as HTMLButtonElement).disabled).toBe(true);
+    release();
+    cleanup();
+  });
   it('undoes the last change to one entry from its panel', async () => {
     const fake = await makeRun();
     render(<App sdk={fake.sdk('entry-sidebar', { entryId: 'a1' })} />);
@@ -220,6 +253,41 @@ describe('past runs and the entry panel', () => {
     expect(screen.getByText('Found 6 times in this entry.')).toBeTruthy();
     await press('Open search and replace');
     expect(fake.opened).toEqual([{ path: '/?find=starter%20plan' }]);
+  });
+});
+
+describe('when Contentful does not answer', () => {
+  it('can try again to load', async () => {
+    let down = true;
+    await open((f) => {
+      const real = f.cma.contentType.getMany;
+      f.cma.contentType.getMany = async (p) => {
+        if (down) throw Object.assign(new Error('no'), { status: 403 });
+        return real(p);
+      };
+    });
+    await screen.findByText('Swaperoo couldn’t load', {}, wait);
+    down = false;
+    await press('Try again');
+    await button('Find matches');
+  });
+  it('keeps the form when a search fails', async () => {
+    await open((f) => {
+      f.cma.entry.getMany = async () => {
+        throw new Error('Network Error');
+      };
+    });
+    await search('Starter Plan', 'Everyday Plan');
+    await screen.findByText('That didn’t work', {}, wait);
+    expect((screen.getByLabelText(/^Find/) as HTMLInputElement).value).toBe('Starter Plan');
+  });
+  it('shows further links in the publish dialog when asked', async () => {
+    await open();
+    await search('Starter Plan', 'Everyday Plan');
+    await press('Save and publish');
+    await inDialog(/^Publish 5/);
+    await press('Check what uses those, too');
+    await screen.findByText(/more entr(y uses|ies use) those|Nothing else uses those/, {}, wait);
   });
 });
 

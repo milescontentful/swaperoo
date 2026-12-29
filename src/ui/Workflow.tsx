@@ -44,7 +44,8 @@ export function Workflow({ job, children, onBusy, onReset }: Props) {
   const [run, setRun] = useState<Run | null>(null);
   const work = useWork();
   const started = useRef<Job | null>(null);
-  const isBusy = Boolean(work.busy);
+  const [resultBusy, setResultBusy] = useState(false);
+  const isBusy = Boolean(work.busy) || resultBusy;
 
   useEffect(() => onBusy(isBusy), [isBusy, onBusy]);
 
@@ -149,10 +150,12 @@ export function Workflow({ job, children, onBusy, onReset }: Props) {
   if (run) {
     return (
       <>
-        <RunResult run={run} />
-        <div className="sw-foot">
-          <Button onClick={reset}>Start again</Button>
-        </div>
+        <RunResult run={run} onBusy={setResultBusy} />
+        {!resultBusy && (
+          <div className="sw-foot">
+            <Button onClick={reset}>Start again</Button>
+          </div>
+        )}
       </>
     );
   }

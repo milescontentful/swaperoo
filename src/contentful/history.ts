@@ -8,7 +8,8 @@ import { RUN_TYPE_ID } from './space';
 
 /** Contentful allows 2 MB an entry. Records are split well before that. */
 const PART_BYTES = 900_000;
-const LISTED_RUNS = 100;
+const PAGE_OF_RUNS = 100;
+const LISTED_RUNS = 500;
 
 const bytes = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).length;
 
@@ -124,12 +125,17 @@ export class SpaceHistory implements RunStore {
   }
 
   async list(): Promise<RunSummary[]> {
-    const page = await this.ask('read', () =>
-      this.cma.entry.getMany({
-        query: { content_type: RUN_TYPE_ID, 'fields.part': 0, order: '-sys.createdAt', limit: LISTED_RUNS, select: 'sys,fields.summary' },
-      }),
-    );
-    return page.items.flatMap((e) => this.value<RunSummary>(e, 'summary') ?? []);
+    const items: EntryProps[] = [];
+    for (;;) {
+      const page = await this.ask('read', () =>
+        this.cma.entry.getMany({
+          query: { content_type: RUN_TYPE_ID, 'fields.part': 0, order: '-sys.createdAt', skip: items.length, limit: PAGE_OF_RUNS, select: 'sys,fields.summary' },
+        }),
+      );
+      items.push(...page.items);
+      if (!page.items.length || items.length >= Math.min(page.total, LISTED_RUNS)) break;
+    }
+    return items.flatMap((e) => this.value<RunSummary>(e, 'summary') ?? []);
   }
 
   async get(id: string): Promise<Run> {
@@ -303,7 +309,7 @@ const PRUNE_AT_ONCE = 5;
 /** Deletes a few records that are past the undo period. Someone else's visit gets the rest. */
 export async function pruneHistory(store: RunStore, runs: RunSummary[], days: number, now = Date.now()): Promise<string[]> {
   const cutoff = now - days * 86_400_000;
-  const old = runs.filter((r) => Date.parse(r.startedAt) < cutoff).slice(0, PRUNE_AT_ONCE);
+  const old = runs.filter((r) => !r.savedAs && Date.parse(r.startedAt) < cutoff).slice(0, PRUNE_AT_ONCE);
   const gone: string[] = [];
   for (const r of old) {
     try {

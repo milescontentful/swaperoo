@@ -2,7 +2,7 @@ import { Badge, Button, Heading, Note, Paragraph, Subheading, Text, TextLink } f
 import { useEffect, useState } from 'react';
 import type { Place } from '../contentful/history';
 import type { OutcomeStatus, Run } from '../engine';
-import { canUndo, publishableIds, publishRun, undoRun } from '../engine';
+import { canUndo, finishRun, publishableIds, publishRun, undoRun, unfinishedIds } from '../engine';
 import { plainId } from '../contentful/space';
 import type { Confirm } from './ConfirmDialog';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -30,7 +30,7 @@ const VARIANTS: Record<OutcomeStatus, 'positive' | 'secondary' | 'warning' | 'ne
 };
 const SHOWN = 50;
 
-export function RunResult({ run: first, onChange }: { run: Run; onChange?: (run: Run) => void }) {
+export function RunResult({ run: first, onBusy }: { run: Run; onBusy: (busy: boolean) => void }) {
   const { sdk, controls, settings, history } = useServices();
   const [run, setRun] = useState(first);
   const [place, setPlace] = useState<Place>('space');
@@ -38,6 +38,11 @@ export function RunResult({ run: first, onChange }: { run: Run; onChange?: (run:
   const [shown, setShown] = useState(SHOWN);
   const work = useWork();
 
+  const isBusy = Boolean(work.busy);
+  useEffect(() => {
+    onBusy(isBusy);
+    return () => onBusy(false);
+  }, [isBusy, onBusy]);
   useEffect(() => {
     void history.placeOf(run.id).then(setPlace);
   }, [history, run.id]);
@@ -54,12 +59,16 @@ export function RunResult({ run: first, onChange }: { run: Run; onChange?: (run:
 
   const finish = (next: Run) => {
     setRun({ ...next });
-    onChange?.(next);
   };
   const undo = (ids?: string[]) =>
     work.start(ids ? 'Undoing one entry' : 'Undoing the run', async (progress, shouldStop) => {
       finish(await undoRun(structuredClone(run), { ...controls, onProgress: progress, shouldStop }, ids));
     });
+  const complete = () =>
+    work.start('Finishing the run', async (progress, shouldStop) => {
+      finish(await finishRun(structuredClone(run), { ...controls, onProgress: progress, shouldStop }));
+    });
+  const unfinished = unfinishedIds(run).length;
   const publish = () => {
     setConfirm(null);
     void work.start('Publishing', async (progress, shouldStop) => {
@@ -97,6 +106,7 @@ export function RunResult({ run: first, onChange }: { run: Run; onChange?: (run:
         {failed > 0 && <div><b>{number(failed)}</b>failed</div>}
         {waiting > 0 && <div><b>{number(waiting)}</b>not reached</div>}
       </div>
+      {run.stopReason && <Note variant="warning" className="sw-gap">{run.stopReason}</Note>}
       {run.state === 'running' && (
         <Note variant="warning" className="sw-gap">
           The page was probably closed while this was running, so the list below may be out of date. Undo is still safe: it
@@ -133,6 +143,7 @@ export function RunResult({ run: first, onChange }: { run: Run; onChange?: (run:
             Publish {plural(ready.length, 'entry', 'entries')}
           </Button>
         )}
+        {unfinished > 0 && <Button onClick={() => void complete()}>Finish the other {plural(unfinished, 'entry', 'entries')}</Button>}
         {canUndo(run) && <Button onClick={() => void undo()}>Undo this run</Button>}
         <Button variant="transparent" onClick={() => downloadCsv(`swaperoo-${run.startedAt.slice(0, 10)}-${run.id}`, reportRows(run))}>Download report</Button>
       </div>

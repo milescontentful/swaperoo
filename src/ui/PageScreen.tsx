@@ -49,7 +49,7 @@ export function PageScreen({ sdk }: { sdk: PageAppSDK }) {
           <SearchTab again={again} initialFind={findFromPath(sdk.parameters.invocation?.path)} onBusy={setBusy} />
         </Tabs.Panel>
         <Tabs.Panel id="clean" className="sw-panel"><CleanTab again={again} onBusy={setBusy} /></Tabs.Panel>
-        <Tabs.Panel id="history" className="sw-panel"><HistoryTab onAgain={startFrom} /></Tabs.Panel>
+        <Tabs.Panel id="history" className="sw-panel"><HistoryTab onAgain={startFrom} onBusy={setBusy} /></Tabs.Panel>
       </Tabs>
     </main>
   );

@@ -28,6 +28,7 @@
 .sw-rows { list-style: none; margin: 8px 0 0; padding: 0; }
 .sw-rows > li { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; justify-content: space-between; padding: 10px 0; border-top: 1px solid #e7ebee; }
 .sw-rows > li > :first-child { flex: 1 1 280px; min-width: 0; overflow-wrap: anywhere; }
+.sw-naming { flex: 1 1 100%; display: flex; gap: 8px; align-items: center; }
 .sw-terms { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto; gap: 8px; align-items: center; margin-bottom: 8px; }
 .sw-rule { padding: 8px 0; }
 .sw-rule small { display: block; margin-left: 24px; font-size: 13px; line-height: 20px; color: #5a657c; }

@@ -21,6 +21,12 @@ export function ConfirmDialog({ confirm, onCancel, onConfirm }: { confirm: Confi
   const [usedBy, setUsedBy] = useState<UsedBy | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const [further, setFurther] = useState<UsedBy | 'looking' | null>(null);
+  const closedRef = useRef(false);
+  useEffect(() => {
+    closedRef.current = false;
+    return () => void (closedRef.current = true);
+  }, []);
   const cancelRef = useRef<HTMLButtonElement>(null!);
 
   useEffect(() => {
@@ -35,6 +41,19 @@ export function ConfirmDialog({ confirm, onCancel, onConfirm }: { confirm: Confi
     };
   }, [space, publishIds]);
 
+  /** One more step: what uses the entries that use these. */
+  const lookFurther = async (from: UsedBy) => {
+    setFurther('looking');
+    try {
+      const next = await space.usedBy(from.users.map((u) => u.id), () => closedRef.current);
+      const known = new Set([...publishIds, ...from.users.map((u) => u.id)]);
+      if (!closedRef.current) setFurther({ ...next, users: next.users.filter((u) => !known.has(u.id)) });
+    } catch (e) {
+      if (closedRef.current) return;
+      setFurther(null);
+      setError(messageOf(e));
+    }
+  };
   const waiting = publishIds.length > 0 && !usedBy && !error;
   const users = usedBy?.users ?? [];
   return (
@@ -75,6 +94,17 @@ export function ConfirmDialog({ confirm, onCancel, onConfirm }: { confirm: Confi
                     </List.Item>
                   ))}
                 </List>
+                {further === null && (
+                  <Button size="small" variant="transparent" onClick={() => void lookFurther(usedBy)}>Check what uses those, too</Button>
+                )}
+                {further === 'looking' && <Text as="p">Checking…</Text>}
+                {further && further !== 'looking' && (
+                  <Text as="p">
+                    {further.users.length
+                      ? `${further.partial ? 'At least ' : ''}${plural(further.users.length, 'more entry uses', 'more entries use')} those: ${further.users.slice(0, SHOWN).map((u) => u.title).join(', ')}${further.users.length > SHOWN ? ' and others' : ''}.`
+                      : 'Nothing else uses those.'}
+                  </Text>
+                )}
                 {users.length > SHOWN && !showAll && (
                   <Button size="small" variant="transparent" onClick={() => setShowAll(true)}>
                     Show all {users.length}

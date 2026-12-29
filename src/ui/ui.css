@@ -34,6 +34,7 @@
 .sw-terms { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto; gap: 8px; align-items: center; margin-bottom: 8px; }
 .sw-rule { padding: 8px 0; }
 .sw-rule small { display: block; margin-left: 24px; font-size: 13px; line-height: 20px; color: #5a657c; }
+.sw-found { display: block; margin-left: 24px; font-size: 13px; line-height: 20px; }
 .sw-page progress, .sw-side progress { width: 100%; height: 10px; accent-color: #0059c8; }
 /* Buttons that carry a count need their whole label. */
 .sw-page button, .sw-config button, [role='dialog'] button { max-width: none; }

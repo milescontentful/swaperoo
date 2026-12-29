@@ -173,6 +173,33 @@ describe('search and replace', () => {
 
 describe('clean up', () => {
   const cleanTab = async () => user.click(await screen.findByRole('tab', { name: 'Clean up' }, wait));
+  it('shows what each clean-up would change, and changes nothing', async () => {
+    const fake = await open();
+    await cleanTab();
+    await press('Check my content');
+    await screen.findByText(/entries were checked/, {}, wait);
+    const rule = screen.getByRole('checkbox', { name: 'Remove spaces at the start and end' }).closest('.sw-rule')!;
+    const count = Number(/(\d+) changes? in/.exec(rule.textContent!)![1]);
+    expect(fake.calls).not.toContain('entry.update');
+    // The preview of that one clean-up finds the same number.
+    for (const box of screen.getAllByRole('checkbox', { checked: true })) if (!rule.contains(box)) await user.click(box);
+    await press('Preview changes');
+    await heading(new RegExp(`^${count} possible change`));
+  });
+  it('doesn’t start a failed run again when checking', async () => {
+    const fake = await open();
+    await cleanTab();
+    const real = fake.cma.entry.getMany;
+    fake.cma.entry.getMany = async () => { throw Object.assign(new Error('No way in'), { status: 400 }); };
+    await press('Preview changes');
+    await screen.findByText('That didn’t work', {}, wait);
+    fake.cma.entry.getMany = real;
+    await press('Check my content');
+    await screen.findByText(/entries were checked/, {}, wait);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(screen.queryByRole('heading', { name: /possible change/ })).toBeNull();
+    await button('Preview changes');
+  });
   it('previews first, and can save straight away after that', async () => {
     const fake = await open();
     await cleanTab();
